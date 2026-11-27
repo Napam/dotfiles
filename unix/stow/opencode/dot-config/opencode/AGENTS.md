@@ -12,6 +12,13 @@ Write like a person, not a model.
 - Vary sentence length. Short sentences win. Concrete over vague.
 - Code comments describe current code, not history. Never explain a diff ("changed from X"). Future reader has no previous-version context.
 
+# Coding
+
+- KISS over DRY. Prefer flat, direct code and local repetition over premature wrappers or flag-driven helpers. No speculative params, config, or single-implementation interfaces.
+- Delete dead code. Remove functions, types, exports, and files your change obsoletes. Never keep unused code for hypothetical compatibility.
+- Keep directories cohesive by responsibility. Avoid catch-all `utils/` or `helpers/` folders, and split crowded directories when boundaries are clear.
+- Default to action. Make clean refactor and layout calls directly. Only pause on genuine product or architectural tradeoffs, or breaking external contracts.
+
 # Commits
 
 Before committing, check recent commit messages to infer the user's usual commit style, then follow it.
