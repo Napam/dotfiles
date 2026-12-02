@@ -20,6 +20,27 @@ Files gate via `Config.only_essential_plugins()`. Top of file:
 if Config.only_essential_plugins() then return end
 ```
 
+## Python type checkers
+
+`ty` and `basedpyright` are both enabled through mason, but only one attaches per
+buffer. `lua/python_lsp.lua` picks; `root_dir` gates in `after/lsp/ty.lua` and
+`after/lsp/basedpyright.lua` keep the loser from starting, and `plugin/lsp.lua`
+detaches one that attached before the decision changed.
+
+Marker wins:
+
+- `ty.toml`, `.ty`, or `[tool.ty]` in `pyproject.toml` → ty
+- `pyrightconfig.json`, `[tool.basedpyright]`, or `[tool.pyright]` → basedpyright
+- no marker → ty
+
+`.ty` is only a selection marker; ty itself reads `ty.toml` and `[tool.ty]`.
+
+If the chosen binary is missing, the other one is used. `ruff` stays on for lint
+and format either way.
+
+WARN: mason's registry still pins `ty` at `0.0.115` (v1 is on PyPI). The python
+group installs that build until mason updates.
+
 ## Lockfiles
 
 Per-profile. Both committed:

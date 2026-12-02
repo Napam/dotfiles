@@ -101,6 +101,35 @@ require("lazyload").on_vim_enter(function()
       local client = vim.lsp.get_client_by_id(args.data.client_id)
       local buf = args.buf
 
+      -- Both Python checkers are enabled; root_dir gates pick one. A client that
+      -- attached before the other installed (or before a marker changed) lingers,
+      -- so drop the unselected checker for this buffer.
+      if client and (client.name == "ty" or client.name == "basedpyright") then
+        local want = require("python_lsp").prefer_ty(buf) and "ty" or "basedpyright"
+        if client.name ~= want then
+          -- WARN: on_attach() re-adds the buffer to attached_buffers after LspAttach
+          -- returns, so detaching the attaching client now would be undone.
+          vim.schedule(function()
+            if not vim.api.nvim_buf_is_valid(buf) or not client.attached_buffers[buf] then
+              return
+            end
+            vim.lsp.buf_detach_client(buf, client.id)
+            if next(client.attached_buffers) == nil then
+              client:stop()
+            end
+          end)
+          return
+        end
+        for _, c in ipairs(vim.lsp.get_clients({ bufnr = buf })) do
+          if (c.name == "ty" or c.name == "basedpyright") and c.name ~= want then
+            vim.lsp.buf_detach_client(buf, c.id)
+            if next(c.attached_buffers) == nil then
+              c:stop()
+            end
+          end
+        end
+      end
+
       if client then
         if client:supports_method("textDocument/foldingRange", buf) then
           -- WARN: async attach — buf may be in 0+ windows, none current.
@@ -166,25 +195,36 @@ require("lazyload").on_vim_enter(function()
     end,
   })
 
-  -- Reset diagnostics on detach so :lsp restart/stop don't leave stale state.
+  -- Clear per-client state on detach so a later reattach reruns workspace diagnostics.
+  -- WARN: core resets only the push namespace. Pull diagnostics live under
+  -- nvim.lsp.<name>.<id>.<source>, so reset every matching namespace for this
+  -- buffer, not the whole namespace (other buffers still use the client).
   vim.api.nvim_create_autocmd("LspDetach", {
     group = vim.api.nvim_create_augroup("lsp-detach-cleanup", { clear = true }),
     callback = function(args)
-      -- WARN: clear before the client guard — early-return on a gone client would leak the entry.
       ws_diag_done[args.data.client_id] = nil
-
       local client = vim.lsp.get_client_by_id(args.data.client_id)
       if not client then
         return
       end
-
       local prefix = ("nvim.lsp.%s.%d"):format(client.name, client.id)
-      for namespace, metadata in pairs(vim.diagnostic.get_namespaces()) do
-        local name = metadata.name or ""
-        if name == prefix or vim.startswith(name, prefix .. ".") then
-          vim.diagnostic.reset(namespace)
+      local reset = function(buf)
+        for namespace, metadata in pairs(vim.diagnostic.get_namespaces()) do
+          local ns_name = metadata.name or ""
+          if ns_name == prefix or vim.startswith(ns_name, prefix .. ".") then
+            vim.diagnostic.reset(namespace, buf)
+          end
         end
       end
+      reset(args.buf)
+      -- Workspace diagnostics for unopened buffers get no LspDetach; clear them
+      -- once the client has no buffers left (stop/restart).
+      vim.schedule(function()
+        local live = vim.lsp.get_client_by_id(client.id)
+        if not live or next(live.attached_buffers) == nil then
+          reset(nil)
+        end
+      end)
     end,
   })
 

@@ -121,7 +121,7 @@ if not Config.only_essential_plugins() then
   local bash_pkgs = { "bash-language-server" }
 
   Config.mason_lazy_by_ft = {
-    python = { "basedpyright", "ruff", "debugpy" },
+    python = { "basedpyright", "ruff", "debugpy", "ty" },
     go = { "gopls", "golangci-lint", "golangci-lint-langserver", "delve", "gotestsum", "impl" },
     javascript = js_pkgs,
     typescript = js_pkgs,
