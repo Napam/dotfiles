@@ -13,6 +13,12 @@ fi
 source "$HOME/.config/dotfiles/unix/shellenv.sh"
 source "$HOME/.config/dotfiles/unix/shellutils.sh"
 
+# pinentry needs this to prompt for the gopass keyring passphrase.
+if [[ -t 0 ]]; then
+  GPG_TTY=$(tty)
+  export GPG_TTY
+fi
+
 # WARN: don't rely on PATH alone: Mac bash non-login skips brew's .zprofile injection.
 # Probe known install locations as fallback.
 init_mise() {

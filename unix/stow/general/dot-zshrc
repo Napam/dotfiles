@@ -27,7 +27,6 @@ bindkey '^[[Z' reverse-menu-complete
 _load_eval_completions
 
 # zsh-only completions (compdef syntax)
-command -v pass &> /dev/null && source "$HOME/.config/dotfiles/unix/pass-completion.zsh"
 command -v gt &> /dev/null && source "$HOME/.config/dotfiles/unix/graphite-completion.zsh"
 
 # fzf-tab — must come after compinit + after eval "$(fzf --zsh)"

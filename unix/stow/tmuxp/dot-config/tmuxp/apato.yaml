@@ -24,7 +24,7 @@ windows:
       - shell_command:
         - vim
         focus: true
-      - writehook '.*.sql' 'PGPASSWORD=$(pass apato/db) ./run_sql {?}'
+      - writehook '.*.sql' 'PGPASSWORD=$(gopass show -o apato/db) ./run_sql {?}'
       - touch .psql_output && pspg -f .psql_output --watch 1
   - window_name: Apato Ladle
     shell_command_before:
