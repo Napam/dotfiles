@@ -103,7 +103,12 @@ readysubs() {
 alias feh='feh --auto-reload'
 [[ ${IS_LINUX-} ]] && alias safeupgrade='sudo aptitude safe-upgrade'
 alias ansicolors='for i in {0..255}; do printf "\e[38;5;${i}mcolor%-5i\e[0m" $i ; if ! (( ($i + 1 ) % 8 )); then echo ; fi ; done'
-alias passc='gopass show -c'
+# Termux has passage, not gopass; passage copies through termux-clipboard-set (pkg termux-api).
+if [[ -n ${TERMUX_VERSION-} ]]; then
+  alias passc='passage show -c'
+else
+  alias passc='gopass show -c'
+fi
 alias repos='cd $HOME/repos'
 alias flutterwatch='writehook ".*.dart" "kill -USR2 \$(pgrep -f \"dart .*flutter_tools.snapshot .*run\")"'
 alias scaffoldtypst='curl -fsSL https://raw.githubusercontent.com/Napam/typst-templates/main/scaffold.sh | bash -s'
