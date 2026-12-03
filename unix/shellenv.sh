@@ -49,6 +49,9 @@ path_append()  { case ":$PATH:" in *":$1:"*) ;; *) PATH="$PATH:$1" ;; esac  }
 [[ -d "$HOME/.local/share/bob/nvim-bin" ]] && path_prepend "$HOME/.local/share/bob/nvim-bin"
 path_prepend "$HOME/.local/bin"
 
+# passage (the Termux password manager) reads the same age store as gopass.
+export PASSAGE_DIR="$HOME/.password-store"
+
 # Expose mason binaries as globally runnable programs.
 path_append "$HOME/.local/share/nvim/mason/bin"
 

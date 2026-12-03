@@ -539,14 +539,25 @@ installlinuxessentials() {
   local id='' ver='' pm=''
 
   # Termux has no sudo, no /etc/os-release, and its own package names.
+  # WARN: passwords use passage here, not gopass. Termux's gopass is too old to read
+  # the post-quantum age keys and gopass does not build for Android.
+  # WARN: passage needs a working age, and Termux's age/age-keygen are Go binaries
+  # that fail with "too many arguments": Android's linker passes the program path as
+  # an extra argv entry. Put a build that drops it into ~/.local/bin (first in PATH):
+  # upstream age with an init() that removes os.Args[1] when os.Executable() is
+  # linker64, built with GOOS=android GOARCH=arm64 CGO_ENABLED=0.
+  # rage 0.13+ (Rust, PQ keys) would avoid the patch once Termux ships it.
   if [[ -n ${TERMUX_VERSION-} ]] && command -v pkg &> /dev/null; then
     pkgs=(
-      age ca-certificates clang curl fzf git git-delta gopass jq lsof make mise
-      openssl pinentry python ripgrep rsync stow tmux tree unzip wget zstd
+      ca-certificates clang curl fzf git git-delta jq lsof make mise openssl
+      passage python ripgrep rsync stow tmux tree unzip wget zstd
     )
     echo "==> pkg (termux): ${pkgs[*]}"
     pkg update -y || return 1
     pkg install -y "${pkgs[@]}" || return 1
+    if ! age-keygen --version &> /dev/null; then
+      echo "installlinuxessentials: age-keygen is broken, passage will not work until a patched age is first in PATH" >&2
+    fi
     return 0
   fi
 

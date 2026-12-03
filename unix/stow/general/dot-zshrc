@@ -6,6 +6,8 @@
 _RC_SHELL=zsh
 source "$HOME/.config/dotfiles/unix/shellrc.sh"
 
+# Termux's zsh leaves its package completions (_passage, _age, ...) out of fpath.
+[[ -n ${TERMUX_VERSION-} ]] && fpath=("$PREFIX/share/zsh/site-functions" $fpath)
 autoload -Uz compinit && compinit
 
 # WARN: must run AFTER compinit — mise activation registers compdef hooks
