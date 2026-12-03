@@ -82,7 +82,12 @@ bountyplusharvest() { bounty | awk -F ':>>' '/currBalance/ {print $1, $NF + 7.5}
 bountyplus()        { bounty | awk -F'[: ]' '{decimal=($4 + ($5 / 60)) + 7.5; HH=int(decimal); MM=(decimal-HH)*60; print HH":"MM}'; }
 xbounty() {
   local key
-  key=$(gopass show -o apikeys/xledger) || return 1
+  if [[ -n ${TERMUX_VERSION-} ]]; then
+    key=$(passage show apikeys/xledger) || return 1
+    key=${key%%$'\n'*}
+  else
+    key=$(gopass show -o apikeys/xledger) || return 1
+  fi
   XLEDGER_API_KEY=$key bounty
 }
 xbountyplus()       { xbounty | awk -F': ' '{print "xbountyplus: " $2 + 7.5}'; }
@@ -103,12 +108,15 @@ readysubs() {
 alias feh='feh --auto-reload'
 [[ ${IS_LINUX-} ]] && alias safeupgrade='sudo aptitude safe-upgrade'
 alias ansicolors='for i in {0..255}; do printf "\e[38;5;${i}mcolor%-5i\e[0m" $i ; if ! (( ($i + 1 ) % 8 )); then echo ; fi ; done'
-# Termux has passage, not gopass; passage copies through termux-clipboard-set (pkg termux-api).
+# Termux uses passage: its gopass is too old for the PQ age keys. passage copies
+# through termux-clipboard-set (pkg termux-api). Functions and scripts call
+# passage/gopass by name, since the alias is not visible to them.
 if [[ -n ${TERMUX_VERSION-} ]]; then
-  alias passc='passage show -c'
+  alias pass=passage
 else
-  alias passc='gopass show -c'
+  alias pass=gopass
 fi
+alias passc='pass show -c'
 alias repos='cd $HOME/repos'
 alias flutterwatch='writehook ".*.dart" "kill -USR2 \$(pgrep -f \"dart .*flutter_tools.snapshot .*run\")"'
 alias scaffoldtypst='curl -fsSL https://raw.githubusercontent.com/Napam/typst-templates/main/scaffold.sh | bash -s'
@@ -556,7 +564,7 @@ installlinuxessentials() {
     pkgs=(
       ca-certificates clang curl fzf git git-delta jq lsof lua-language-server make
       mise neovim openssl passage python ripgrep rsync shellcheck shfmt stow stylua
-      taplo tmux tree tree-sitter unzip wget zstd
+      taplo termux-api tmux tree tree-sitter unzip wget zstd
     )
     echo "==> pkg (termux): ${pkgs[*]}"
     pkg update -y || return 1
