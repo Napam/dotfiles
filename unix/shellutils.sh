@@ -27,7 +27,15 @@ update() {
     brew autoremove || rc=1
   fi
 
-  if command -v apt-get &> /dev/null; then
+  # WARN: Termux has apt-get but no sudo; use its pkg wrapper and skip the apt branch.
+  if [[ -n ${TERMUX_VERSION-} ]] && command -v pkg &> /dev/null; then
+    ran=1
+    echo "==> pkg (termux)"
+    pkg update -y || rc=1
+    pkg upgrade -y || rc=1
+    apt-get autoremove -y || rc=1
+    pkg autoclean || rc=1
+  elif command -v apt-get &> /dev/null; then
     ran=1
     echo "==> apt-get"
     sudo apt-get update || rc=1
@@ -51,7 +59,7 @@ update() {
   fi
 
   if ((!ran)); then
-    echo "update: no supported package manager found (brew, apt-get, dnf, or mise)" >&2
+    echo "update: no supported package manager found (brew, pkg, apt-get, dnf, or mise)" >&2
     return 1
   fi
   return $rc
