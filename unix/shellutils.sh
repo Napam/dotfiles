@@ -528,15 +528,27 @@ color16() {
   done
 }
 
-# Base packages for a fresh Ubuntu 26.04+ or Fedora 44+ box. Re-runnable:
+# Base packages for a fresh Ubuntu 26.04+, Fedora 44+ or Termux box. Re-runnable:
 # package managers skip what is already installed.
 # mise comes from its distro repo so apt/dnf upgrade it like any other package.
 installlinuxessentials() {
   local pkgs=(
-    ca-certificates curl fzf gcc git git-delta jq lsof make
+    age ca-certificates curl fzf gcc git git-delta gopass jq lsof make
     openssl python3 ripgrep rsync stow tmux tree unzip wget zstd
   )
   local id='' ver='' pm=''
+
+  # Termux has no sudo, no /etc/os-release, and its own package names.
+  if [[ -n ${TERMUX_VERSION-} ]] && command -v pkg &> /dev/null; then
+    pkgs=(
+      age ca-certificates clang curl fzf git git-delta gopass jq lsof make mise
+      openssl pinentry python ripgrep rsync stow tmux tree unzip wget zstd
+    )
+    echo "==> pkg (termux): ${pkgs[*]}"
+    pkg update -y || return 1
+    pkg install -y "${pkgs[@]}" || return 1
+    return 0
+  fi
 
   if [[ -r /etc/os-release ]]; then
     id=$(. /etc/os-release && printf '%s' "$ID")
@@ -548,7 +560,7 @@ installlinuxessentials() {
   elif [[ $id == fedora && ${ver:-0} -ge 44 ]]; then
     pm=dnf
   else
-    echo "installlinuxessentials: needs Ubuntu 26.04+ or Fedora 44+ (found ${id:-unknown} ${ver:-?})" >&2
+    echo "installlinuxessentials: needs Ubuntu 26.04+, Fedora 44+ or Termux (found ${id:-unknown} ${ver:-?})" >&2
     return 1
   fi
 
