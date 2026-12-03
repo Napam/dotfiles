@@ -549,8 +549,9 @@ installlinuxessentials() {
   # rage 0.13+ (Rust, PQ keys) would avoid the patch once Termux ships it.
   if [[ -n ${TERMUX_VERSION-} ]] && command -v pkg &> /dev/null; then
     pkgs=(
-      ca-certificates clang curl fzf git git-delta jq lsof make mise openssl
-      passage python ripgrep rsync stow tmux tree unzip wget zstd
+      ca-certificates clang curl fzf git git-delta jq lsof lua-language-server make
+      mise neovim openssl passage python ripgrep rsync shellcheck shfmt stow stylua
+      taplo tmux tree tree-sitter unzip wget zstd
     )
     echo "==> pkg (termux): ${pkgs[*]}"
     pkg update -y || return 1

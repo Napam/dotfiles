@@ -5,9 +5,14 @@ vim.pack.add({
   { src = "https://github.com/zapling/mason-lock.nvim" },
 })
 
--- WARN: prepend so mason bins shadow stale system bins (e.g. system tree-sitter).
+-- WARN: prepend so mason bins shadow stale system bins (e.g. system tree-sitter). On
+-- Termux mason's generic Linux binaries do not run (e_type, TLS alignment) and
+-- lua-language-server has no Android build, so installs are off and mason/bin goes last
+-- for the pkg tools.
+local is_termux = vim.env.TERMUX_VERSION ~= nil
+
 require("mason").setup({
-  PATH = "prepend",
+  PATH = is_termux and "append" or "prepend",
   registries = {
     "github:Crashdummyy/mason-registry",
     "github:mason-org/mason-registry",
@@ -63,13 +68,13 @@ local function install_pkg(name, on_done)
   end)
 end
 
--- WARN: tree-sitter-cli must exist before Config.ts.ensure_parser (0001_nvim-treesitter.lua);
+-- WARN: tree-sitter-cli must exist before Config.ts.ensure_parser (0005_nvim-treesitter.lua);
 -- first parser compile silently fails otherwise. Cost on first launch only.
 local critical_sync = { "tree-sitter-cli" }
 
 -- PERF: file-on-disk sentinel skips the sync block (~13ms) on warm cache.
 local ts_bin = vim.fs.joinpath(vim.fn.stdpath("data"), "mason", "bin", "tree-sitter")
-if vim.uv.fs_stat(ts_bin) == nil then
+if not is_termux and vim.uv.fs_stat(ts_bin) == nil then
   local refreshed = false
   mason_registry.refresh(function()
     refreshed = true
@@ -120,6 +125,7 @@ if not Config.only_essential_plugins() then
   local terraform_pkgs = { "terraform-ls", "tflint" }
   local bash_pkgs = { "bash-language-server" }
 
+  -- WARN: stays defined on Termux (lsp.lua iterates it); only the installs are off there.
   Config.mason_lazy_by_ft = {
     python = { "basedpyright", "ruff", "debugpy", "ty" },
     go = { "gopls", "golangci-lint", "golangci-lint-langserver", "delve", "gotestsum", "impl" },
@@ -167,6 +173,10 @@ if not Config.only_essential_plugins() then
   local installing = {}
 
   vim.api.nvim_create_user_command("MasonEagerInstallAll", function()
+    if is_termux then
+      vim.notify("mason: installs are disabled on Termux (binaries do not run on Android)", vim.log.levels.WARN)
+      return
+    end
     local seen = {}
     local all_pkgs = {}
     for _, pkgs in pairs(lazy_by_ft) do
@@ -198,7 +208,7 @@ if not Config.only_essential_plugins() then
     group = vim.api.nvim_create_augroup("mason-lazy-install", { clear = true }),
     callback = function(event)
       local ft = event.match
-      if triggered[ft] then
+      if is_termux or triggered[ft] then
         return
       end
       local pkgs = lazy_by_ft[ft]
@@ -257,17 +267,19 @@ if not Config.only_essential_plugins() then
 end
 
 -- refresh() short-circuits on warm cache (24h TTL).
-mason_registry.refresh(function()
-  for _, pkg_name in ipairs(ensure_installed) do
-    install_pkg(pkg_name, function(success, err)
-      if not success then
-        vim.schedule(function()
-          vim.notify(
-            ("mason: background install of %q failed: %s"):format(pkg_name, err or "unknown error"),
-            vim.log.levels.WARN
-          )
-        end)
-      end
-    end)
-  end
-end)
+if not is_termux then
+  mason_registry.refresh(function()
+    for _, pkg_name in ipairs(ensure_installed) do
+      install_pkg(pkg_name, function(success, err)
+        if not success then
+          vim.schedule(function()
+            vim.notify(
+              ("mason: background install of %q failed: %s"):format(pkg_name, err or "unknown error"),
+              vim.log.levels.WARN
+            )
+          end)
+        end
+      end)
+    end
+  end)
+end
