@@ -32,7 +32,12 @@ _load_eval_completions
 command -v gt &> /dev/null && source "$HOME/.config/dotfiles/unix/graphite-completion.zsh"
 
 # fzf-tab — must come after compinit + after eval "$(fzf --zsh)"
-[[ -e $HOME/.local/src/fzf-tab ]] && source "$HOME/.local/src/fzf-tab/fzf-tab.plugin.zsh"
+# Brew on macOS; apt and Termux have no package, so clone it to ~/.local/src there.
+if [[ -n ${HOMEBREW_PREFIX-} && -e $HOMEBREW_PREFIX/share/fzf-tab ]]; then
+  source "$HOMEBREW_PREFIX/share/fzf-tab/fzf-tab.zsh"
+elif [[ -e $HOME/.local/src/fzf-tab ]]; then
+  source "$HOME/.local/src/fzf-tab/fzf-tab.plugin.zsh"
+fi
 
 # zsh-vi-mode
 [[ -e $HOME/.zsh-vi-mode ]] && source "$HOME/.zsh-vi-mode/zsh-vi-mode.zsh"
