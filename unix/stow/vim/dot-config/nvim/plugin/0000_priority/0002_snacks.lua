@@ -185,6 +185,11 @@ Snacks.setup({
     },
     win = {
       style = "lazygit",
+      -- 0 = full editor size in snacks.win; drops the float style's 0.9 margins and backdrop.
+      width = 0,
+      height = 0,
+      backdrop = false,
+      border = "none",
     },
   },
 
