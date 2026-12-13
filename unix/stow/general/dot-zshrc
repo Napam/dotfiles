@@ -31,6 +31,22 @@ _load_eval_completions
 # zsh-only completions (compdef syntax)
 command -v gt &> /dev/null && source "$HOME/.config/dotfiles/unix/graphite-completion.zsh"
 
+if [[ ${_comps[gopass]} == _gopass ]]; then
+  # The shipped script defines _gopass; ksh-style autoload also calls it on the first Tab.
+  autoload -Uk _gopass
+  _gopass_no_unlock() {
+    # HACK: gopass opens the keyring on agent autostart, even for ls.
+    local -x GOPASS_AGE_AGENT_SPAWNING=1
+    {
+      _gopass "$@"
+    } always {
+      # The packaged completion can register itself on its first call.
+      compdef _gopass_no_unlock gopass
+    }
+  }
+  compdef _gopass_no_unlock gopass
+fi
+
 # fzf-tab — must come after compinit + after eval "$(fzf --zsh)"
 # Brew on macOS; apt and Termux have no package, so clone it to ~/.local/src there.
 if [[ -n ${HOMEBREW_PREFIX-} && -e $HOMEBREW_PREFIX/share/fzf-tab ]]; then
