@@ -115,6 +115,7 @@ local function get_venv_python(cwd)
     path = cwd,
     upward = true,
     type = "directory",
+    follow = true,
     limit = 1,
   })[1]
   if venv_dir then
@@ -132,6 +133,7 @@ local function find_go_mod_dir()
     path = vim.fs.dirname(file_path),
     upward = true,
     type = "file",
+    follow = true,
     limit = 1,
   })[1]
   if go_mod then
@@ -178,6 +180,7 @@ local function setup_dap_python(dap)
           path = vim.fs.dirname(file_path),
           upward = true,
           type = "file",
+          follow = true,
           limit = 1,
         })[1]
         if pyproject then

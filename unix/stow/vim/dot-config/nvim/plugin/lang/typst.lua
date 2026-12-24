@@ -14,6 +14,7 @@ require("lazyload").on_vim_enter(function()
         path = main_dir,
         upward = true,
         type = "directory",
+        follow = true,
       })
       if #font_dirs > 0 then
         return { "--font-path", font_dirs[1] }

@@ -13,11 +13,11 @@
       "src": "https://github.com/folke/flash.nvim"
     },
     "gitsigns.nvim": {
-      "rev": "43522561d6c6db677c3fc45c875c9680247eee61",
+      "rev": "af9d944f1975414b5642cc189fb80af65f04d547",
       "src": "https://github.com/lewis6991/gitsigns.nvim"
     },
     "grug-far.nvim": {
-      "rev": "91b7e58b6ffc6ddad5acb7a7c1df21257724449e",
+      "rev": "2ae674a4e8decb5f5eee099d573fa551e8761f6b",
       "src": "https://github.com/MagicDuck/grug-far.nvim"
     },
     "kanagawa.nvim": {
@@ -57,12 +57,12 @@
       "src": "https://github.com/kylechui/nvim-surround"
     },
     "nvim-treesitter": {
-      "rev": "5cd21b87616e532f40c0dea11ec35b42e3301d17",
+      "rev": "e5761b293d91875585ff3d96b60fb9d7d778d30a",
       "src": "https://github.com/nvim-treesitter/nvim-treesitter",
       "version": "'main'"
     },
     "nvim-treesitter-textobjects": {
-      "rev": "5c7b0263797dfd1bd6202f2b219f3b53a80b2187",
+      "rev": "34c0fd669f59b4e4f3d5d0e35989007cce9d7a4c",
       "src": "https://github.com/nvim-treesitter/nvim-treesitter-textobjects",
       "version": "'main'"
     },
@@ -71,11 +71,11 @@
       "src": "https://github.com/refractalize/oil-git-status.nvim"
     },
     "oil.nvim": {
-      "rev": "b01b38ee78db96404c139f6c8f50a44be55fe66e",
+      "rev": "4111fbea7a68b1f64527f3e531f78be895b286ee",
       "src": "https://github.com/stevearc/oil.nvim"
     },
     "opencode.nvim": {
-      "rev": "4851ae503585dc5142ad66a98e8952a74e1f7b3a",
+      "rev": "538cabf2f94fec9e7113faa641d2109b376f41ef",
       "src": "https://github.com/nickjvandyke/opencode.nvim"
     },
     "persistence.nvim": {
@@ -83,15 +83,15 @@
       "src": "https://github.com/folke/persistence.nvim"
     },
     "snacks.nvim": {
-      "rev": "882c996cf28183f4d63640de0b4c02ec886d01f2",
+      "rev": "f0b53692ffae53647b2cfd2627e8d9254994fa04",
       "src": "https://github.com/folke/snacks.nvim"
     },
     "sonokai": {
-      "rev": "b023c5280b16fe2366f5e779d8d2756b3e5ee9c3",
+      "rev": "87b181cdf2041bf996d74eb392307bd1b631cdbf",
       "src": "https://github.com/sainnhe/sonokai"
     },
     "trouble.nvim": {
-      "rev": "bd67efe408d4816e25e8491cc5ad4088e708a69a",
+      "rev": "2013559c707ee997a205b29fb21cdde058bb9ad7",
       "src": "https://github.com/folke/trouble.nvim"
     },
     "ts-comments.nvim": {

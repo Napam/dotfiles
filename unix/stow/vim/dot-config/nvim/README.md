@@ -41,6 +41,16 @@ and format either way.
 WARN: mason's registry still pins `ty` at `0.0.115` (v1 is on PyPI). The python
 group installs that build until mason updates.
 
+## Database client
+
+In the full profile, `:Sqmeow` opens the database drawer and result grid.
+Use `:Sqmeow add` for personal connections or `.sqmeow/connections.toml`
+for project connections. `:Sqmeow scratch` creates a query file. On first
+launch, wait for the automatic engine download before querying. To build from
+source, run `:Sqmeow install cargo`.
+`:checkhealth sqmeow` shows engine status. Query history stays in memory
+for the session.
+
 ## Lockfiles
 
 Per-profile. Both committed:
@@ -66,7 +76,9 @@ Init.lua shim (see `lua/packlock.lua`):
 
 Lock writes go through a temp file + rename, so a crash mid-write keeps the old lock.
 
-WARN: `R` (restore) runs raw `git checkout`. `vim.pack` keeps the pre-restore revs in memory and has no API to reload them, so the shim pins the restored revs over its lock writes until `vim.pack` changes that plugin or nvim restarts.
+WARN: `R` (restore) runs raw `git checkout` and skips plugin build hooks.
+`vim.pack` keeps the pre-restore revs in memory, so the shim pins the restored
+revs until `vim.pack` changes that plugin or Neovim restarts.
 
 Result: `:Pack update` updates plugins → autocmd writes back → `git diff` shows lock change → commit.
 
@@ -84,6 +96,9 @@ Profile switch: just relaunch with/without `LOCAL_NVIM_PLUGIN_MODE=ALL`. Startup
 ```
 
 UI keymaps: `U` update all, `u` update under cursor, `C` check remote, `R` restore all to lockfile revs, `X` clean non-active (skips plugins in the other profile's lock), `D` delete under cursor (extra confirm for other-profile plugins), `L` log, `<CR>` toggle details, `]]`/`[[` jump plugins, `?` help, `q`/`<Esc>` close.
+
+On 0.13, the pack log is in `stdpath("state")/logs/nvim-pack.log`.
+The 0.12 history stays in `stdpath("state")/nvim-pack.log`.
 
 WARN: `vim.pack.update()` opens confirm tab. Lock written on `:w`. Close without `:w` → no checkout, no lock update. Use `:Pack!` variant to skip.
 
@@ -125,3 +140,9 @@ LOCAL_NVIM_PLUGIN_MODE=ALL nvim   # full hydrates from .full.json
 ```
 
 First run installs all plugins at lockfile revs. Subsequent runs use cached.
+
+If the profile locks changed since your last install, existing checkouts stay
+at their old revisions. After opening the updated config, run
+`:lua vim.pack.update(nil, { target = "lockfile" })`, review the changes, write
+with `:w`, then relaunch Neovim. This applies the pinned revisions, including
+Oil's fix for opening directories on Neovim 0.13.

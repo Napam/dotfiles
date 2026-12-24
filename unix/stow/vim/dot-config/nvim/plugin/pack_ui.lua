@@ -65,47 +65,8 @@ require("lazyload").on_vim_enter(function()
   -- the default branch never changes mid-session.
   local ref_cache = {}
 
-  local function get_version_str(p)
-    local v = p.spec.version
-    if v == nil then
-      return ""
-    end
-    if type(v) == "string" then
-      return v
-    end
-    return tostring(v)
-  end
-
-  local function has_semver_version(version)
-    if version == "" then
-      return false
-    end
-    return version == "*" or version:match("%d") ~= nil
-  end
-
-  -- Parse semver from a tag, returns {major, minor, patch} or nil
   local function parse_semver(tag)
-    if not tag then
-      return nil
-    end
-    local major, minor, patch = tag:match("^v?(%d+)%.(%d+)%.(%d+)")
-    if major then
-      return { tonumber(major), tonumber(minor), tonumber(patch) }
-    end
-    return nil
-  end
-
-  local function semver_gt(a, b)
-    if not a or not b then
-      return false
-    end
-    if a[1] ~= b[1] then
-      return a[1] > b[1]
-    end
-    if a[2] ~= b[2] then
-      return a[2] > b[2]
-    end
-    return a[3] > b[3]
+    return tag and vim.version.parse(tag, { strict = true })
   end
 
   -- Returns the installed semver tag (cached for the session).
@@ -123,7 +84,7 @@ require("lazyload").on_vim_enter(function()
       local latest_ver = nil
       for tag in result.stdout:gmatch("[^\n]+") do
         local version = parse_semver(tag)
-        if version and (not latest_ver or semver_gt(version, latest_ver)) then
+        if version and (not latest_ver or version > latest_ver) then
           latest_tag = tag
           latest_ver = version
         end
@@ -258,10 +219,7 @@ require("lazyload").on_vim_enter(function()
         if remaining == 0 then
           state.checking = false
           if failed > 0 then
-            vim.notify(
-              string.format("vim.pack: %d plugin(s) failed to check", failed),
-              vim.log.levels.WARN
-            )
+            vim.notify(string.format("vim.pack: %d plugin(s) failed to check", failed), vim.log.levels.WARN)
           end
           for name, commits in pairs(state.updates) do
             if #commits > 0 then
@@ -289,14 +247,13 @@ require("lazyload").on_vim_enter(function()
     for _, p in ipairs(plugins) do
       local path = p.path
       local name = p.spec.name
-      local version = get_version_str(p)
-      local has_semver = has_semver_version(version)
-      local current_tag = has_semver and get_installed_tag(path) or nil
+      local range = type(p.spec.version) == "table" and p.spec.version or nil
+      local current_tag = range and get_installed_tag(path) or nil
 
       -- Only fetch tags for versioned plugins; non-versioned ones compare
       -- against the default branch and don't need tag refs.
       local fetch_args = { "git", "-C", path, "fetch", "--quiet" }
-      if has_semver then
+      if range then
         table.insert(fetch_args, "--tags")
       end
       -- WARN: 30s timeout — without it a slow/unreachable remote hangs the
@@ -309,35 +266,38 @@ require("lazyload").on_vim_enter(function()
           return
         end
 
-        if has_semver then
-          -- Versioned plugin: compare against latest tag, then check main for unreleased commits.
+        if range then
           vim.system(
             { "git", "-C", path, "tag", "--list", "--sort=-version:refname" },
             { text = true },
             function(tag_res)
               local cur_ver = parse_semver(current_tag)
-              local latest_tag = nil
-              local latest_ver = nil
+              local latest_release_tag, latest_release
+              local update_tag, update_version
               if tag_res.code == 0 then
-                for t in tag_res.stdout:gmatch("[^\n]+") do
-                  local v = parse_semver(t)
-                  if v and (not latest_ver or semver_gt(v, latest_ver)) then
-                    latest_tag = t
-                    latest_ver = v
+                for tag in tag_res.stdout:gmatch("[^\n]+") do
+                  local version = parse_semver(tag)
+                  if version then
+                    if not latest_release or version > latest_release then
+                      latest_release_tag, latest_release = tag, version
+                    end
+                    if range:has(version) and (not update_version or version > update_version) then
+                      update_tag, update_version = tag, version
+                    end
                   end
                 end
               end
 
               local result = { name = name }
 
-              if cur_ver and latest_ver and latest_ver[1] > cur_ver[1] then
+              if cur_ver and update_version and update_version.major > cur_ver.major then
                 result.breaking = true
               end
 
               -- After released commits: check main for unreleased commits past latest tag.
               -- Skip when no tags exist (nothing is "released" yet, so unreleased-commits label would be misleading).
               local function after_released()
-                if not latest_tag then
+                if not latest_release_tag then
                   finish_one(result)
                   return
                 end
@@ -346,7 +306,7 @@ require("lazyload").on_vim_enter(function()
                     finish_one(result)
                     return
                   end
-                  git_log(path, latest_tag .. ".." .. ref, function(unreleased)
+                  git_log(path, latest_release_tag .. ".." .. ref, function(unreleased)
                     if #unreleased > 0 then
                       result.unreleased = unreleased
                     end
@@ -359,13 +319,11 @@ require("lazyload").on_vim_enter(function()
                 end)
               end
 
-              local is_newer = (cur_ver and latest_ver and semver_gt(latest_ver, cur_ver))
-                or (not cur_ver and latest_tag ~= nil)
-              if is_newer and latest_tag then
-                log_against(path, "HEAD.." .. latest_tag, false, function(r)
+              if update_version and (not cur_ver or update_version > cur_ver) then
+                log_against(path, "HEAD.." .. update_tag, false, function(r)
                   result.updates = r.commits
                   if #r.commits > 0 then
-                    result.latest_ref = latest_tag
+                    result.latest_ref = update_tag
                   end
                   if r.breaking then
                     result.breaking = true
@@ -719,12 +677,8 @@ require("lazyload").on_vim_enter(function()
     local function render_plugin(p, icon, hl_group, note, note_hl)
       local name = p.spec.name
       local pad = string.rep(" ", max_name - #name + 2)
-      local version = get_version_str(p)
-      local has_semver = has_semver_version(version)
-      local tag = has_semver and get_installed_tag(p.path) or nil
-      local rev_short = p.rev and p.rev:sub(1, 7) or ""
-
-      local ver_display = tag or (rev_short ~= "" and rev_short) or version
+      local tag = type(p.spec.version) == "table" and get_installed_tag(p.path) or nil
+      local ver_display = tag or (p.rev and p.rev:sub(1, 7)) or tostring(p.spec.version or "")
       local latest = state.latest_ref[name]
       if latest then
         -- Normalize v-prefix before comparing to avoid spurious arrows when

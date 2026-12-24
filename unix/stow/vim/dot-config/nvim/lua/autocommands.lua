@@ -1,11 +1,12 @@
 local UserGroup = vim.api.nvim_create_augroup("UserGroup", {})
+local highlight_yank = vim.hl.hl_op or vim.hl.on_yank
 
 vim.api.nvim_create_autocmd("TextYankPost", {
   group = UserGroup,
-  desc = "Hightlight selection on yank",
+  desc = "Highlight selection on yank",
   pattern = "*",
   callback = function()
-    vim.hl.on_yank({ higroup = "Search", timeout = 100 })
+    highlight_yank({ higroup = "Search", timeout = 100 })
   end,
 })
 

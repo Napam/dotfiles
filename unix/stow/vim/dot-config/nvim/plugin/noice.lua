@@ -6,7 +6,7 @@ do return end
 if Config.only_essential_plugins() then return end
 
 require("lazyload").on_vim_enter(function()
-  -- WARN: nui must be added BEFORE noice (same race pattern as dbee → nui).
+  -- WARN: nui must be added BEFORE noice.
   vim.pack.add({
     { src = "https://github.com/MunifTanjim/nui.nvim" },
     { src = "https://github.com/folke/noice.nvim" },

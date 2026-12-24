@@ -47,10 +47,11 @@ return {
       end,
     })
     vim.api.nvim_buf_create_user_command(bufnr, "LspMigrateToSvelte5", function()
+      local from_buf = vim.uri and vim.uri.from_buf or vim.uri_from_bufnr
       client:exec_cmd({
         title = "Migrate Component to Svelte 5 Syntax",
         command = "migrate_to_svelte_5",
-        arguments = { vim.uri_from_bufnr(bufnr) },
+        arguments = { from_buf(bufnr) },
       })
     end, { desc = "Migrate Component to Svelte 5 Syntax" })
   end,

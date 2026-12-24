@@ -10,7 +10,7 @@ local M = {}
 --- Reads the trust DB directly (no prompting).
 --- @return ExrcEntry[]
 function M.list()
-  local found = vim.fs.find(".nvim.lua", { upward = true, type = "file", limit = math.huge })
+  local found = vim.fs.find(".nvim.lua", { upward = true, type = "file", follow = true, limit = math.huge })
   if #found == 0 then
     return {}
   end

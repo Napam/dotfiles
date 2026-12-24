@@ -145,7 +145,7 @@ require("lazyload").on_vim_enter(function()
           ws_diag_done[client.id] = true
           if client:supports_method("workspace/diagnostic", buf) then
             vim.lsp.buf.workspace_diagnostics({ client_id = client.id })
-          else
+          elseif client.config.filetypes then
             require("workspace-diagnostics").populate_workspace_diagnostics(client, buf)
           end
         end

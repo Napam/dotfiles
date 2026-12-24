@@ -143,33 +143,6 @@ function M.read_lock(path)
   return decoded
 end
 
--- Pretty-print to match vim.pack's on-disk format (2-space indent, sorted keys)
--- so committed lockfile diffs stay minimal. Schema:
--- { "plugins": { <name>: { "rev": ..., "src": ..., ["version"]: ... } } }.
--- WARN: assumes a flat object-only schema. Non-empty arrays are delegated to
--- vim.json.encode (one-line, no recursion), so arrays-of-objects would not get
--- sorted keys; empty tables serialize as "{}" (object), not "[]". Fine for the
--- current schema (no arrays); revisit if vim.pack ever adds list-valued fields.
-local function sorted_json_encode(tbl)
-  local function encode(v, indent)
-    if type(v) ~= "table" or (vim.islist(v) and #v > 0) then
-      return vim.json.encode(v)
-    end
-    local keys = vim.tbl_keys(v)
-    if #keys == 0 then
-      return "{}"
-    end
-    table.sort(keys)
-    local lines = {}
-    local inner = indent .. "  "
-    for _, k in ipairs(keys) do
-      lines[#lines + 1] = inner .. vim.json.encode(k) .. ": " .. encode(v[k], inner)
-    end
-    return "{\n" .. table.concat(lines, ",\n") .. "\n" .. indent .. "}"
-  end
-  return '{\n  "plugins": ' .. encode(tbl.plugins or {}, "  ") .. "\n}"
-end
-
 -- WARN: write a sibling temp file, fsync, then rename over the target so a
 -- crash mid-write leaves the old lock intact. Temp must share the target's
 -- directory: rename is only atomic within one filesystem. Renaming onto a
@@ -188,7 +161,9 @@ write_lock = function(path, tbl)
 
   -- Unique per process; "wx" so a leftover temp from a crashed process is
   -- never written through or unlinked by someone else.
-  local data = sorted_json_encode(tbl) .. "\n"
+  local plugins = tbl.plugins or {}
+  local lock = { plugins = next(plugins) and plugins or vim.empty_dict() }
+  local data = vim.json.encode(lock, { indent = "  ", sort_keys = true }) .. "\n"
   local tmp, fd, open_err
   for i = 0, 9 do
     tmp = string.format("%s.%d.%d.tmp", path, vim.uv.os_getpid(), i)
