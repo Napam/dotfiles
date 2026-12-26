@@ -9,14 +9,10 @@ vim.loader.enable()
 -- profile=essentials boots on a bare machine (no node/cargo/go/python); LSP/lang plugins skipped.
 _G.Config = {
   nvim_start_time = nvim_start_time,
-  called = {},
   use_treesitter_parser = true,
   use_nvim_treesitter = true,
   profile = (os.getenv("LOCAL_NVIM_PLUGIN_MODE") == "ALL") and "full" or "essentials",
 }
-function _G.Config.add(spec)
-  require("merge")(_G.Config, spec)
-end
 
 --- True when running in the minimal "essentials" profile.
 ---@return boolean

@@ -81,6 +81,10 @@ local function fail_cb(cb, msg)
   end
 end
 
+local function buffer_uses_lang(buf, lang)
+  return vim.api.nvim_buf_is_loaded(buf) and vim.treesitter.language.get_lang(vim.bo[buf].filetype) == lang
+end
+
 --- Strict post-install verification. The install Task "succeeds" even on
 --- compile error (logged, not propagated): .so on disk, dlopens, queries parse.
 ---@param lang string
@@ -98,17 +102,22 @@ local function verify_parser_ready(lang)
     return false
   end
 
-  if not pcall(vim.treesitter.language.add, lang) then
+  local ok_add, loaded = pcall(vim.treesitter.language.add, lang)
+  if not ok_add or not loaded then
     notify(("ensure_parser(%s): .so exists but failed to load (codesign/ABI?)"):format(lang), vim.log.levels.WARN)
     return false
   end
 
-  -- Verify queries discoverable on rtp (highlights is canonical).
+  -- Verify queries discoverable on rtp and parse (highlights is canonical).
   -- WARN: nvim_get_runtime_file caches; freshly-installed query symlinks may
   -- not appear until rtp cache is busted. Re-set rtp to fire OptionSet, which
   -- invalidates both treesitter's query cache and the runtime path scanner.
   local function find_query()
     return vim.treesitter.query.get_files(lang, "highlights")
+  end
+  local function query_ready()
+    local ok, query = pcall(vim.treesitter.query.get, lang, "highlights")
+    return ok and query ~= nil
   end
   local query_files = find_query()
   if #query_files == 0 then
@@ -119,20 +128,18 @@ local function verify_parser_ready(lang)
       return #query_files > 0
     end, 50)
   end
-  local ready = #query_files > 0
+  local ready = #query_files > 0 and query_ready()
   if not ready then
-    -- Fallback: probe disk directly. If the .scm exists but rtp scan won't
-    -- find it, the file is still usable — vim.treesitter.start handles it.
     local scm = vim.fs.joinpath(vim.fn.stdpath("data"), "site", "queries", lang, "highlights.scm")
     if vim.uv.fs_stat(scm) then
-      -- Verify the query actually parses; fs_stat alone proves nothing.
-      ready = pcall(vim.treesitter.query.get, lang, "highlights")
+      vim.opt.rtp = vim.opt.rtp:get()
+      ready = query_ready()
     end
     if not ready then
       local query_dir = vim.fs.joinpath(vim.fn.stdpath("data"), "site", "queries", lang)
       local on_disk = vim.uv.fs_stat(query_dir) ~= nil
       notify(
-        ("ensure_parser(%s): no highlights.scm (queries dir on disk: %s)"):format(lang, tostring(on_disk)),
+        ("ensure_parser(%s): no usable highlights.scm (queries dir on disk: %s)"):format(lang, tostring(on_disk)),
         vim.log.levels.WARN
       )
     end
@@ -158,8 +165,8 @@ function Config.ts.ensure_parser(lang, bufnr, cb)
   -- the cases apart, so discriminate on both pcall status and the return.
   local ok_add, loaded = pcall(vim.treesitter.language.add, lang)
   if ok_add and loaded then
-    if bufnr and vim.api.nvim_buf_is_valid(bufnr) then
-      pcall(vim.treesitter.start, bufnr, lang)
+    if bufnr and buffer_uses_lang(bufnr, lang) and pcall(vim.treesitter.start, bufnr, lang) then
+      require("fold").refresh(bufnr)
     end
     if cb then
       cb(true)
@@ -258,8 +265,8 @@ function Config.ts.ensure_parser(lang, bufnr, cb)
       -- Replace the "installing" INFO; must stay the last notify on success.
       notify(("treesitter: %s parser ready"):format(lang), vim.log.levels.INFO)
       for _, b in ipairs(wait.bufs) do
-        if vim.api.nvim_buf_is_valid(b) then
-          pcall(vim.treesitter.start, b, lang)
+        if buffer_uses_lang(b, lang) and pcall(vim.treesitter.start, b, lang) then
+          require("fold").refresh(b)
         end
       end
       for _, c in ipairs(wait.cbs) do
@@ -275,16 +282,6 @@ if Config.use_nvim_treesitter then
     { src = "https://github.com/nvim-treesitter/nvim-treesitter", version = "main" },
     { src = "https://github.com/nvim-treesitter/nvim-treesitter-textobjects", version = "main" },
   })
-
-  -- WARN: vim.pack.add during init.lua sourcing only does :packadd! (rtp only,
-  -- no plugin/ source) — see :h vim.pack.add() `load` default. Without this,
-  -- nvim-treesitter's user commands (:TSInstall etc.) and any plugin-time
-  -- registration aren't available until :packloadall fires before VimEnter.
-  -- Force source now so ensure_parser sees a fully-initialized plugin.
-  local ok_pa, pa_err = pcall(vim.cmd.packadd, "nvim-treesitter")
-  if not ok_pa then
-    notify(("packadd nvim-treesitter failed: %s"):format(pa_err), vim.log.levels.ERROR)
-  end
 
   -- HACK: silence nvim-treesitter's per-parser install chatter ("Installing
   -- parser", "Language installed", "Downloading ..."). Emitted via nvim_echo
@@ -340,6 +337,16 @@ if Config.use_nvim_treesitter then
 
   -- Custom parsers not shipped with nvim-treesitter.
   local custom_parsers = {
+    {
+      lang = "blood",
+      register = { "blood", "blood" },
+      config = {
+        install_info = {
+          url = "https://github.com/anomalyco/tree-sitter-blood",
+          revision = "53868306130cb4039580b2d12bf9d57684f93ab8",
+        },
+      },
+    },
     {
       lang = "fga",
       register = { "fga", "fga" },

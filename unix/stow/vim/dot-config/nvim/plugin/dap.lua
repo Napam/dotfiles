@@ -152,16 +152,37 @@ local function setup_dap_python(dap)
     end
 
     opts.env = resolve_env(opts, cwd)
+    if opts.request == "launch" and opts.python == nil and opts.pythonPath == nil then
+      opts.python = get_venv_python(cwd)
+    end
 
     callback({
       type = "executable",
-      command = get_venv_python(cwd),
-      args = { "-m", "debugpy.adapter" },
-      executable = { cwd = cwd },
+      command = "debugpy-adapter",
+      args = {},
+      options = { cwd = cwd },
     })
   end
   dap.adapters.python = python_adapter
   dap.adapters.debugpy = python_adapter
+
+  local function project_root()
+    local file_path = vim.api.nvim_buf_get_name(0)
+    if file_path == "" then
+      return vim.fn.getcwd()
+    end
+    local pyproject = vim.fs.find("pyproject.toml", {
+      path = vim.fs.dirname(file_path),
+      upward = true,
+      type = "file",
+      follow = true,
+      limit = 1,
+    })[1]
+    if pyproject then
+      return vim.fs.dirname(pyproject)
+    end
+    return vim.fn.getcwd()
+  end
 
   local configs = {
     {
@@ -169,25 +190,12 @@ local function setup_dap_python(dap)
       request = "launch",
       name = "Launch file from pyproject root",
       program = "${file}",
+      python = function()
+        return get_venv_python(project_root())
+      end,
       justMyCode = true,
       console = "integratedTerminal",
-      cwd = function()
-        local file_path = vim.api.nvim_buf_get_name(0)
-        if file_path == "" then
-          return vim.fn.getcwd()
-        end
-        local pyproject = vim.fs.find("pyproject.toml", {
-          path = vim.fs.dirname(file_path),
-          upward = true,
-          type = "file",
-          follow = true,
-          limit = 1,
-        })[1]
-        if pyproject then
-          return vim.fs.dirname(pyproject)
-        end
-        return vim.fn.getcwd()
-      end,
+      cwd = project_root,
       env = { PYTHONPATH = "." },
     },
   }
@@ -471,9 +479,14 @@ require("lazyload").on_vim_enter(function()
   local dap = require("dap")
 
   -- json5 launch.json support; only present if lua-json5 built (needs C compiler).
-  local ok_json5, json5 = pcall(require, "json5")
-  if ok_json5 then
-    require("dap.ext.vscode").json_decode = json5.parse
+  local vscode = require("dap.ext.vscode")
+  local native_json_decode = vscode.json_decode
+  vscode.json_decode = function(text, decode_opts)
+    local ok_json5, json5 = pcall(require, "json5")
+    if ok_json5 then
+      return json5.parse(text)
+    end
+    return native_json_decode(text, decode_opts)
   end
 
   setup_dap_python(dap)

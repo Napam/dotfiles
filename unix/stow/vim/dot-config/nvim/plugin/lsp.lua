@@ -37,6 +37,7 @@ require("lazyload").on_vim_enter(function()
         if self._didopen_uris[uri] then
           return false
         end
+        self._didopen_uris[uri] = true
         local sent = orig_notify(self, method, params, ...)
         -- WARN: unmark on failed send so a later legit attempt isn't swallowed.
         if not sent then
@@ -131,17 +132,12 @@ require("lazyload").on_vim_enter(function()
       end
 
       if client then
-        if client:supports_method("textDocument/foldingRange", buf) then
-          -- WARN: async attach — buf may be in 0+ windows, none current.
-          for _, win in ipairs(vim.fn.win_findbuf(buf)) do
-            require("fold").lsp_foldexpr(win)
-          end
-        end
+        require("fold").refresh(buf)
 
-        -- Native pull (LSP 3.17) if supported, else simulate via didOpen-per-file (slow).
-        -- WARN: basedpyright scans natively; simulated didOpen for open bufs makes it complain.
-        local ws_diag_native = { basedpyright = true, pyright = true }
-        if not ws_diag_done[client.id] and not ws_diag_native[client.name] then
+        -- Blood checks buffers as they open. Leave project-wide checks to `blood check`.
+        -- WARN: Pyright scans natively; simulated didOpen for open bufs makes it complain.
+        local ws_diag_skip = { basedpyright = true, pyright = true, blood = true }
+        if not ws_diag_done[client.id] and not ws_diag_skip[client.name] then
           ws_diag_done[client.id] = true
           if client:supports_method("workspace/diagnostic", buf) then
             vim.lsp.buf.workspace_diagnostics({ client_id = client.id })
@@ -169,7 +165,6 @@ require("lazyload").on_vim_enter(function()
       end
       vim.b[buf].lsp_keymaps_set = true
 
-      vim.keymap.set("n", "K", vim.lsp.buf.hover, { buffer = buf, desc = "Hover" })
       vim.keymap.set({ "n", "v" }, "<leader>ca", vim.lsp.buf.code_action, { buffer = buf, desc = "Code action" })
       vim.keymap.set("n", "<leader>cc", vim.lsp.codelens.run, { buffer = buf, desc = "Run codelens" })
       vim.keymap.set({ "n", "x" }, "<M-o>", function()
@@ -186,12 +181,6 @@ require("lazyload").on_vim_enter(function()
         vim.lsp.codelens.enable(enabled)
         vim.notify("Codelens: " .. (enabled and "on" or "off"))
       end, { buffer = buf, desc = "Toggle codelens" })
-      vim.keymap.set("n", "[d", function()
-        vim.diagnostic.jump({ count = -1 })
-      end, { buffer = buf, desc = "Prev diagnostic" })
-      vim.keymap.set("n", "]d", function()
-        vim.diagnostic.jump({ count = 1 })
-      end, { buffer = buf, desc = "Next diagnostic" })
     end,
   })
 
@@ -203,6 +192,11 @@ require("lazyload").on_vim_enter(function()
     group = vim.api.nvim_create_augroup("lsp-detach-cleanup", { clear = true }),
     callback = function(args)
       ws_diag_done[args.data.client_id] = nil
+      vim.schedule(function()
+        if vim.api.nvim_buf_is_valid(args.buf) then
+          require("fold").refresh(args.buf)
+        end
+      end)
       local client = vim.lsp.get_client_by_id(args.data.client_id)
       if not client then
         return
@@ -242,5 +236,9 @@ require("lazyload").on_vim_enter(function()
     if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype == "rust" then
       tailwind.attach(buf)
     end
+  end
+
+  if vim.fn.executable("blood") == 1 then
+    vim.lsp.enable("blood")
   end
 end)

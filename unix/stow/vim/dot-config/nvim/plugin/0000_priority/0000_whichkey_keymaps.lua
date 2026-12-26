@@ -39,18 +39,15 @@ map("n", "<leader>q", "<cmd>q!<cr>", { desc = "Quit buffer" })
 
 -- WARN: <leader>a collides with mc.alignCursors in multicursor.lua. Two-key
 -- aa/at/as/al win dispatch; standalone <leader>a only fires with no cursors.
-map({ "n", "x", "o" }, "<leader>aa", function()
-  require("opencode").ask("@this: ", { submit = true })
-end, { desc = "Send to OpenCode" })
+map("n", "<leader>aa", function()
+  return require("opencode").operator() .. "_"
+end, { expr = true, desc = "Mention line to OpenCode" })
+map("x", "<leader>aa", function()
+  return require("opencode").operator()
+end, { expr = true, desc = "Mention selection to OpenCode" })
 map("n", "<leader>at", function()
-  require("opencode").toggle()
+  require("snacks.terminal").toggle("opencode")
 end, { desc = "Toggle opencode" })
-map("n", "<leader>as", function()
-  require("opencode").select()
-end, { desc = "Opencode select" })
-map("n", "<leader>al", function()
-  require("opencode").list()
-end, { desc = "Opencode list" })
 map("n", "<leader>fb", function()
   Snacks.picker.buffers()
 end, { desc = "Find in buffers" })
@@ -82,7 +79,7 @@ map("n", "<leader>fz", function()
   Snacks.picker.zoxide()
 end, { desc = "Zoxide list" })
 
-map("n", "<leader>gB", "<cmd>Git blame<cr>", { desc = "File blame" })
+map("n", "<leader>gB", "<cmd>Gitsigns blame<cr>", { desc = "File blame" })
 map("n", "<leader>gb", "<cmd>Gitsigns blame_line<cr>", { desc = "Line blame" })
 map("n", "<leader>gg", function()
   Snacks.lazygit()
@@ -148,14 +145,6 @@ map("n", "<leader>Sn", function()
   Snacks.notifier.show_history()
 end, { desc = "Notification history" })
 
-map("n", "<leader>jc", "<cmd>Neopyter execute notebook:run-cell<cr>", { desc = "Run selected cell" })
-map("n", "<leader>js", "<cmd>Neopyter sync current<cr>", { desc = "Sync" })
-map("n", "<leader>ja", "<cmd>Neopyter execute notebook:run-all-above<cr>", { desc = "Run all above" })
-map("n", "<leader>jb", "<cmd>Neopyter execute notebook:run-all-below<cr>", { desc = "Run all below" })
-map("n", "<leader>jA", "<cmd>Neopyter execute runmenu:run-all<cr>", { desc = "Run all" })
-map("n", "<leader>jr", "<cmd>Neopyter execute kernelmenu:restart<cr>", { desc = "Restart" })
-map("n", "<leader>jR", "<cmd>Neopyter execute notebook:restart-run-all<cr>", { desc = "Restart and run all" })
-
 map("n", "<leader>ia", function()
   local path = vim.fn.expand("%:p")
   vim.fn.setreg("+", path)
@@ -179,5 +168,4 @@ require("which-key").add({
   { "<leader>x", group = "Extra diagnostics" },
   { "<leader>S", group = "Snacks" },
   { "<leader>i", group = "Info / paths" },
-  { "<leader>j", group = "Jupyter" },
 })

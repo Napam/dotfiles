@@ -1,5 +1,5 @@
 local UserGroup = vim.api.nvim_create_augroup("UserGroup", {})
-local highlight_yank = vim.hl.hl_op or vim.hl.on_yank
+local highlight_yank = vim.hl.hl_op
 
 vim.api.nvim_create_autocmd("TextYankPost", {
   group = UserGroup,
@@ -10,10 +10,19 @@ vim.api.nvim_create_autocmd("TextYankPost", {
   end,
 })
 
-vim.api.nvim_create_autocmd({ "BufWritePre" }, {
-  desc = "Remove trailing whitespaces before save",
-  pattern = { "*" },
-  command = [[%s/\s\+$//e]],
+vim.api.nvim_create_autocmd("BufWritePre", {
+  group = UserGroup,
+  desc = "Trim trailing whitespace before save",
+  pattern = "*",
+  callback = function(args)
+    -- Two trailing spaces are a Markdown hard break.
+    if vim.bo[args.buf].filetype == "markdown" then
+      return
+    end
+    local view = vim.fn.winsaveview()
+    vim.cmd([[silent! keepjumps keeppatterns %s/\s\+$//e]])
+    vim.fn.winrestview(view)
+  end,
 })
 
 vim.api.nvim_create_autocmd({ "VimEnter", "FocusGained" }, {
@@ -53,20 +62,12 @@ vim.api.nvim_create_autocmd({ "BufRead", "BufNewFile" }, {
   end,
 })
 
--- Default foldexpr to treesitter when a parser is available.
--- LSP foldingRange overrides this per-window on attach (plugin/lsp.lua).
-vim.api.nvim_create_autocmd("FileType", {
+-- Re-evaluate the fold provider when a buffer first gets a filetype or window.
+vim.api.nvim_create_autocmd({ "FileType", "BufWinEnter" }, {
   group = UserGroup,
-  desc = "Set treesitter foldexpr when parser available",
+  desc = "Refresh Tree-sitter or LSP folds",
   callback = function(args)
-    if pcall(vim.treesitter.get_parser, args.buf) then
-      for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
-        -- WARN: don't clobber LSP foldexpr if already set on this window.
-        if vim.wo[win].foldexpr ~= "v:lua.vim.lsp.foldexpr()" then
-          require("fold").treesitter_foldexpr(win)
-        end
-      end
-    end
+    require("fold").refresh(args.buf)
   end,
 })
 

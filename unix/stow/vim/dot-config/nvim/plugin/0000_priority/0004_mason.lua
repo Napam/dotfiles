@@ -120,8 +120,8 @@ local ensure_installed = Config.mason_essential_pkgs
 
 if not Config.only_essential_plugins() then
   -- Per-ft lazy install; install_pkg skips already-installed pkgs.
-  local js_pkgs = { "vtsls", "eslint-lsp", "prettierd" }
-  local json_pkgs = { "json-lsp" }
+  local js_pkgs = { "vtsls", "eslint-lsp", "prettierd", "js-debug-adapter" }
+  local json_pkgs = { "json-lsp", "prettierd" }
   local terraform_pkgs = { "terraform-ls", "tflint" }
   local bash_pkgs = { "bash-language-server" }
 
@@ -139,6 +139,7 @@ if not Config.only_essential_plugins() then
     markdown = { "prettierd", "markdownlint", "codebook" },
     json = json_pkgs,
     jsonc = json_pkgs,
+    json5 = { "prettierd" },
     yaml = { "yaml-language-server", "prettierd", "yamlfmt", "yamllint" },
     terraform = terraform_pkgs,
     ["terraform-vars"] = terraform_pkgs,
@@ -156,12 +157,13 @@ if not Config.only_essential_plugins() then
     sh = bash_pkgs,
     bash = bash_pkgs,
     bicep = { "bicep-lsp" },
-    bicepparam = { "bicep-lsp" },
+    ["bicep-params"] = { "bicep-lsp" },
     templ = { "templ", "rustywind" },
     query = { "ts_query_ls" },
     htmldjango = { "djlint", "html-lsp", "jinja-lsp", "rustywind", "tailwindcss-language-server" },
     jinja = { "djlint", "html-lsp", "jinja-lsp", "rustywind", "tailwindcss-language-server" },
     powershell = { "powershell-editor-services" },
+    ps1 = { "powershell-editor-services" },
     xml = { "lemminx" },
   }
   local lazy_by_ft = Config.mason_lazy_by_ft

@@ -3,6 +3,7 @@
 -- these lazily misses `nvim foo.gotmpl` / `nvim empty.tf` given as argv.
 vim.filetype.add({
   extension = {
+    blood = "blood",
     gotmpl = "gotmpl",
     gohtml = "gotmpl",
     jinja = "htmldjango",

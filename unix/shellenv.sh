@@ -47,6 +47,7 @@ path_append()  { case ":$PATH:" in *":$1:"*) ;; *) PATH="$PATH:$1" ;; esac  }
 [[ -d /snap/bin ]] && path_prepend /snap/bin
 # bob-managed nvim — must precede brew/usr nvim
 [[ -d "$HOME/.local/share/bob/nvim-bin" ]] && path_prepend "$HOME/.local/share/bob/nvim-bin"
+[[ -d "$HOME/.blood/bin" ]] && path_prepend "$HOME/.blood/bin"
 path_prepend "$HOME/.local/bin"
 
 # passage (the Termux password manager) reads the same age store as gopass.

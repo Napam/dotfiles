@@ -1,15 +1,6 @@
 if Config.only_essential_plugins() then return end
 
 require("lazyload").on_vim_enter(function()
-  vim.api.nvim_create_autocmd("FileType", {
-    group = vim.api.nvim_create_augroup("markdown-opts", { clear = true }),
-    pattern = "markdown",
-    callback = function()
-      -- wrap/linebreak are owned by after/ftplugin/markdown.lua
-      vim.wo[0][0].conceallevel = 2
-    end,
-  })
-
   vim.pack.add({
     { src = "https://github.com/MeanderingProgrammer/render-markdown.nvim" },
   })
@@ -22,6 +13,9 @@ require("lazyload").on_vim_enter(function()
     },
     heading = {
       enabled = false,
+    },
+    win_options = {
+      conceallevel = { default = 0, rendered = 2 },
     },
   })
 end)

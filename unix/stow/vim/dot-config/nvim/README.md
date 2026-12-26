@@ -1,6 +1,6 @@
-# nvim-012
+# nvim-013
 
-Personal Neovim 0.12+ config. Built on `vim.pack`. No plugin manager.
+Personal Neovim 0.13+ config. Built on `vim.pack`. No plugin manager.
 
 ## Profiles
 
@@ -41,6 +41,18 @@ and format either way.
 WARN: mason's registry still pins `ty` at `0.0.115` (v1 is on PyPI). The python
 group installs that build until mason updates.
 
+## Blood
+
+Both profiles detect `.blood` files and use Blood's indentation and comment
+settings. The pinned Tree-sitter parser installs on first open and provides
+highlighting and folds. With `blood` on `PATH`, the full profile starts
+`blood lsp` for diagnostics, hover, and go-to-definition inside a Blood
+workspace, package, or Git repository.
+
+`vendor/blood/` contains the Neovim runtime files from Blood v0.0.24. When
+updating them, use the parser revision in the same release's
+`editors/zed/extension.toml`.
+
 ## Database client
 
 In the full profile, `:Sqmeow` opens the database drawer and result grid.
@@ -56,8 +68,8 @@ for the session.
 Per-profile. Both committed:
 
 ```
-nvim-pack-lock.full.json        54 plugins
-nvim-pack-lock.essentials.json  26 plugins
+nvim-pack-lock.full.json        53 plugins
+nvim-pack-lock.essentials.json  25 plugins
 nvim-pack-lock.json             runtime, gitignored
 ```
 
@@ -97,8 +109,7 @@ Profile switch: just relaunch with/without `LOCAL_NVIM_PLUGIN_MODE=ALL`. Startup
 
 UI keymaps: `U` update all, `u` update under cursor, `C` check remote, `R` restore all to lockfile revs, `X` clean non-active (skips plugins in the other profile's lock), `D` delete under cursor (extra confirm for other-profile plugins), `L` log, `<CR>` toggle details, `]]`/`[[` jump plugins, `?` help, `q`/`<Esc>` close.
 
-On 0.13, the pack log is in `stdpath("state")/logs/nvim-pack.log`.
-The 0.12 history stays in `stdpath("state")/nvim-pack.log`.
+The pack log is in `stdpath("state")/logs/nvim-pack.log`.
 
 WARN: `vim.pack.update()` opens confirm tab. Lock written on `:w`. Close without `:w` → no checkout, no lock update. Use `:Pack!` variant to skip.
 
@@ -111,12 +122,6 @@ brew install unzip   # mac
 apt install unzip    # debian
 ```
 
-## :TSUpdate race
-
-`nvim-treesitter` parser install async. Calling `:TSUpdate` immediately after `vim.pack.add` races plugin load.
-
-Fix in `0001_nvim-treesitter.lua`: `vim.defer_fn(install_parsers, 100)`. 100ms enough for `vim.pack.add` to finish wiring runtimepath.
-
 ## Layout
 
 ```
@@ -124,7 +129,7 @@ init.lua              entry, profile detect, lock shim
 plugin/               auto-loaded files, vim.pack.add per plugin
 plugin/0000_priority/ load before others (mason, treesitter)
 plugin/lang/          per-language plugins (gated)
-lua/                  shared modules (lazyload, merge, etc.)
+lua/                  shared modules (lazyload, packlock, etc.)
 queries/              treesitter query overrides
 after/                runtime overrides
 ```

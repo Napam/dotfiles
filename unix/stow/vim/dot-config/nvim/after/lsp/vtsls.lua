@@ -5,7 +5,7 @@
 ---@param params lsp.InitializeParams
 ---@return string?
 local function root_from_params(params)
-  local to_fname = vim.uri and vim.uri.to_fname or vim.uri_to_fname
+  local to_fname = vim.uri.to_fname
   if params.workspaceFolders and params.workspaceFolders[1] then
     return to_fname(params.workspaceFolders[1].uri)
   end

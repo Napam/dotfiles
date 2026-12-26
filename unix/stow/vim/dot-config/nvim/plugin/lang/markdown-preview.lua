@@ -21,19 +21,16 @@ require("lazyload").on_vim_enter(function()
 
   ensure()
 
-  -- WARN: mkdp registers `:MarkdownPreview` as a -buffer command via a
-  -- BufEnter,FileType autocmd installed when its plugin file sources. Since
-  -- we load it at VimEnter (after FileType/BufEnter have already fired for
-  -- the startup buffer), re-fire FileType so the command attaches to it.
+  -- WARN: mkdp registers `:MarkdownPreview` via its `mkdp_init` autocmd group.
+  -- It loads at VimEnter, after the startup buffer's FileType/BufEnter, so fire
+  -- only that group for already-open Markdown buffers.
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_loaded(buf) then
-      local ft = vim.bo[buf].filetype
-      if ft == "markdown" then
-        -- WARN: `buffer` and `pattern` are mutually exclusive in nvim_exec_autocmds.
-        -- Use `buffer` only; mkdp's `FileType markdown` autocmd matches because
-        -- this buffer's filetype is already "markdown".
-        vim.api.nvim_exec_autocmds("FileType", { buffer = buf })
-      end
+    if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype == "markdown" then
+      vim.api.nvim_exec_autocmds("BufEnter", {
+        buffer = buf,
+        group = "mkdp_init",
+        modeline = false,
+      })
     end
   end
 end)
