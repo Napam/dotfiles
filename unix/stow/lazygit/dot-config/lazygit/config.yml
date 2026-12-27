@@ -15,7 +15,5 @@ os:
   suspendOnEdit: true
 keybinding:
   universal:
-    prevItem: k
-    nextItem: j
-    prevItem-alt: <c-p>
-    nextItem-alt: <c-n>
+    prevItem: [k, <c-p>]
+    nextItem: [j, <c-n>]

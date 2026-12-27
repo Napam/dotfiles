@@ -75,7 +75,7 @@
       "src": "https://github.com/stevearc/oil.nvim"
     },
     "opencode.nvim": {
-      "rev": "538cabf2f94fec9e7113faa641d2109b376f41ef",
+      "rev": "68aede422dfe223db5f5f17cb5770afd325d6da1",
       "src": "https://github.com/nickjvandyke/opencode.nvim"
     },
     "persistence.nvim": {
