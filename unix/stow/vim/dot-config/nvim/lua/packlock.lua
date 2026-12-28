@@ -217,28 +217,24 @@ local function runtime_lock(active, other, existing)
   local plug_dir = vim.fs.joinpath(vim.fn.stdpath("data"), "site", "pack", "core", "opt")
   local plugins = {}
 
-  local function put(name, entry)
-    if plugins[name] == nil then
-      plugins[name] = entry
-    end
+  for name, entry in pairs((active and active.plugins) or {}) do
+    plugins[name] = entry
   end
 
-  for name, entry in pairs((active and active.plugins) or {}) do
-    put(name, entry)
-  end
-  -- Committed locks win over the previous runtime lock so a `git checkout` of
-  -- either lock takes effect. Cost: an update not yet synced back when nvim
-  -- crashed is dropped, same as for active-profile plugins.
-  for _, lock in ipairs({ other, existing }) do
+  local function add_installed(lock)
     for name, entry in pairs((lock and lock.plugins) or {}) do
       if plugins[name] == nil then
         local ok_entry = type(entry) == "table" and type(entry.rev) == "string" and type(entry.src) == "string"
         if ok_entry and vim.uv.fs_stat(vim.fs.joinpath(plug_dir, name)) then
-          put(name, entry)
+          plugins[name] = entry
         end
       end
     end
   end
+
+  -- Committed locks take priority. Either fallback can be missing.
+  add_installed(other)
+  add_installed(existing)
   return { plugins = plugins }
 end
 
@@ -353,7 +349,12 @@ end
 --- trigger the normal cross-profile sync. Call after resume_sync() (sync_to
 --- bails when pause_count > 0).
 function M.sync_cross_profile()
-  sync_to(other_profile(Config.profile), runtime)
+  local other = other_profile(Config.profile)
+  local _, _, err_code = vim.uv.fs_lstat(lock_path(other))
+  -- A missing lock has nothing to sync. Other errors still surface in sync_to.
+  if err_code ~= "ENOENT" then
+    sync_to(other, runtime)
+  end
 end
 
 ---@return string
@@ -480,7 +481,7 @@ function M.setup()
   -- Callback runs on the main event loop, so vim.uv.fs_* sync + vim.notify are safe.
   local function full_sync()
     sync_back()
-    sync_to(other_profile(Config.profile), runtime)
+    M.sync_cross_profile()
   end
   local sync_timer = nil
   local function flush_sync()
