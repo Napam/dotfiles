@@ -35,29 +35,12 @@ require("lazyload").on_vim_enter(function()
     plugin_lines = {}, -- plugin name => 1-based line
     expanded = {},
     show_help = false,
-    updates = {}, -- plugin => list of new commit lines
-    breaking = {}, -- plugin => bool (major bump or breaking commit)
-    unreleased = {}, -- plugin => unreleased commit lines
-    unreleased_breaking = {}, -- plugin => unreleased breaking commit lines
-    show_all_commits = {},
-    latest_ref = {}, -- plugin => latest version/hash
+    results = {},
     checking = false,
     restoring = false,
-    -- Cancellation token. Captured at callback creation; compared on
-    -- callback completion — mismatch = stale callback, drop the result.
-    -- Bumped on every check/restore start and by reset_state() (which
-    -- close() calls). Never bumped directly by close().
+    -- Invalidate pending callbacks on check, restore, or close.
     check_id = 0,
   }
-
-  local function clear_check_state()
-    state.updates = {}
-    state.breaking = {}
-    state.unreleased = {}
-    state.unreleased_breaking = {}
-    state.latest_ref = {}
-    state.show_all_commits = {}
-  end
 
   -- path => installed semver tag (false = none found). Session-cached.
   local tag_cache = {}
@@ -99,40 +82,21 @@ require("lazyload").on_vim_enter(function()
     return nil
   end
 
-  -- Parse `git log --oneline` stdout into a list of strings
-  local function parse_commits(stdout)
-    local commits = {}
-    if stdout and stdout ~= "" then
-      for line in stdout:gmatch("[^\n]+") do
-        table.insert(commits, line)
-      end
-    end
-    return commits
-  end
-
-  -- Async `git log --oneline <range>`; calls callback(commits).
   local function git_log(path, range, callback)
     vim.system({ "git", "-C", path, "log", "--oneline", range }, { text = true }, function(res)
-      callback(parse_commits(res.code == 0 and res.stdout or ""))
+      local commits = {}
+      if res.code == 0 and res.stdout then
+        for line in res.stdout:gmatch("[^\n]+") do
+          table.insert(commits, line)
+        end
+      end
+      callback(commits, res.code == 0)
     end)
   end
 
-  -- Conventional commit breaking marker: 'type!:' or 'type(scope)!:'
-  -- WARN: only detects subject-line markers. `BREAKING CHANGE:` /
-  -- `BREAKING-CHANGE:` footers in the commit body are missed because all
-  -- callers feed `git log --oneline` output (subjects only). Accepted
-  -- false-negative; switching to `--format=%B` would require multi-line
-  -- parsing across every git_log call.
+  -- WARN: --oneline omits BREAKING CHANGE footers.
   local function is_breaking_commit(c)
     return c:match("%x+ %w+!:") or c:match("%x+ %w+%b()!:")
-  end
-
-  local function has_breaking_commit(commits)
-    return vim.iter(commits):any(is_breaking_commit)
-  end
-
-  local function filter_breaking(commits)
-    return vim.iter(commits):filter(is_breaking_commit):totable()
   end
 
   -- Forward decl: check_updates calls render() before render is defined.
@@ -185,34 +149,20 @@ require("lazyload").on_vim_enter(function()
     state.check_id = state.check_id + 1
     local my_check_id = state.check_id
     state.checking = true
-    clear_check_state()
+    state.results = {}
     render()
 
     local remaining = #plugins
     local failed = 0
 
-    local function finish_one(result)
+    local function finish_one(name, result)
       vim.schedule(function()
-        remaining = remaining - 1
         if state.check_id ~= my_check_id then
           return
         end
+        remaining = remaining - 1
         if result then
-          if result.updates ~= nil then
-            state.updates[result.name] = result.updates
-          end
-          if result.breaking then
-            state.breaking[result.name] = true
-          end
-          if result.unreleased then
-            state.unreleased[result.name] = result.unreleased
-          end
-          if result.unreleased_breaking then
-            state.unreleased_breaking[result.name] = result.unreleased_breaking
-          end
-          if result.latest_ref then
-            state.latest_ref[result.name] = result.latest_ref
-          end
+          state.results[name] = result
         else
           failed = failed + 1
         end
@@ -221,9 +171,9 @@ require("lazyload").on_vim_enter(function()
           if failed > 0 then
             vim.notify(string.format("vim.pack: %d plugin(s) failed to check", failed), vim.log.levels.WARN)
           end
-          for name, commits in pairs(state.updates) do
-            if #commits > 0 then
-              state.expanded[name] = true
+          for plugin, check in pairs(state.results) do
+            if #check.updates > 0 then
+              state.expanded[plugin] = true
             end
           end
           render()
@@ -231,39 +181,31 @@ require("lazyload").on_vim_enter(function()
       end)
     end
 
-    -- `git log <range>` + breaking detection. `latest_ref_from_commit`:
-    -- when true, derive latest_ref from the newest commit's short hash
-    -- (non-versioned plugins); when false, caller sets it from the tag.
-    local function log_against(path, range, latest_ref_from_commit, cb)
-      git_log(path, range, function(commits)
-        local out = { commits = commits, breaking = has_breaking_commit(commits) }
-        if latest_ref_from_commit and #commits > 0 then
-          out.latest_ref = commits[1]:match("^(%x+)")
-        end
-        cb(out)
-      end)
-    end
-
     for _, p in ipairs(plugins) do
       local path = p.path
       local name = p.spec.name
+      local pinned_main = p.spec.version == "main"
       local range = type(p.spec.version) == "table" and p.spec.version or nil
       local current_tag = range and get_installed_tag(path) or nil
 
-      -- Only fetch tags for versioned plugins; non-versioned ones compare
-      -- against the default branch and don't need tag refs.
       local fetch_args = { "git", "-C", path, "fetch", "--quiet" }
       if range then
         table.insert(fetch_args, "--tags")
       end
-      -- WARN: 30s timeout — without it a slow/unreachable remote hangs the
-      -- fetch indefinitely, leaving state.checking == true forever and
-      -- blocking restore + future :Pack C invocations for the session.
-      -- Timeout surfaces as a non-zero result.code, routed to the error path.
+      -- WARN: a stalled fetch blocks all further checks and restores.
       vim.system(fetch_args, { timeout = 30000 }, function(fetch_res)
         if fetch_res.code ~= 0 then
-          finish_one(nil)
+          finish_one(name, nil)
           return
+        end
+
+        local result = { updates = {} }
+        local function set_updates(commits, tag)
+          if #commits > 0 then
+            result.updates = commits
+            result.latest_ref = tag or commits[1]:match("^(%x+)")
+            result.breaking = result.breaking or vim.iter(commits):any(is_breaking_commit)
+          end
         end
 
         if range then
@@ -288,69 +230,61 @@ require("lazyload").on_vim_enter(function()
                 end
               end
 
-              local result = { name = name }
-
               if cur_ver and update_version and update_version.major > cur_ver.major then
                 result.breaking = true
               end
 
-              -- After released commits: check main for unreleased commits past latest tag.
-              -- Skip when no tags exist (nothing is "released" yet, so unreleased-commits label would be misleading).
+              -- Count from the latest release, even if it falls outside the requested range.
               local function after_released()
                 if not latest_release_tag then
-                  finish_one(result)
+                  finish_one(name, result)
                   return
                 end
                 resolve_remote_ref(path, function(ref)
                   if not ref then
-                    finish_one(result)
+                    finish_one(name, result)
                     return
                   end
                   git_log(path, latest_release_tag .. ".." .. ref, function(unreleased)
-                    if #unreleased > 0 then
-                      result.unreleased = unreleased
-                    end
-                    local breaking_lines = filter_breaking(unreleased)
-                    if #breaking_lines > 0 then
-                      result.unreleased_breaking = breaking_lines
-                    end
-                    finish_one(result)
+                    result.unreleased_count = #unreleased
+                    result.unreleased_breaking = vim.iter(unreleased):filter(is_breaking_commit):totable()
+                    finish_one(name, result)
                   end)
                 end)
               end
 
               if update_version and (not cur_ver or update_version > cur_ver) then
-                log_against(path, "HEAD.." .. update_tag, false, function(r)
-                  result.updates = r.commits
-                  if #r.commits > 0 then
-                    result.latest_ref = update_tag
-                  end
-                  if r.breaking then
-                    result.breaking = true
-                  end
+                git_log(path, "HEAD.." .. update_tag, function(commits)
+                  set_updates(commits, update_tag)
                   after_released()
                 end)
               else
-                result.updates = {}
                 after_released()
               end
             end
           )
         else
-          -- Non-versioned plugin: compare against default branch
-          resolve_remote_ref(path, function(ref)
+          local function check_branch(ref)
             if not ref then
-              finish_one(nil)
+              finish_one(name, nil)
               return
             end
-            log_against(path, "HEAD.." .. ref, true, function(r)
-              local result = { name = name, updates = r.commits, latest_ref = r.latest_ref }
-              if r.breaking then
-                result.breaking = true
+            git_log(path, "HEAD.." .. ref, function(commits, ok)
+              if not ok and pinned_main then
+                finish_one(name, nil)
+                return
               end
-              finish_one(result)
+              set_updates(commits)
+              finish_one(name, result)
             end)
-          end)
+          end
+
+          -- The Tree-sitter specs pin main even when origin/HEAD points elsewhere.
+          if pinned_main then
+            check_branch("refs/remotes/origin/main")
+          else
+            resolve_remote_ref(path, check_branch)
+          end
         end
       end)
     end
@@ -403,9 +337,7 @@ require("lazyload").on_vim_enter(function()
     state.restoring = true
     state.check_id = state.check_id + 1
     local my_check_id = state.check_id
-    -- Clear stale per-plugin update state up-front so the UI doesn't show
-    -- "↑N" arrows from a prior check while restore is in progress.
-    clear_check_state()
+    state.results = {}
     render()
 
     -- WARN: must pause BEFORE the first vim.pack.add (missing-plugin path) so
@@ -599,8 +531,10 @@ require("lazyload").on_vim_enter(function()
 
     local loaded = {}
     local not_loaded = {}
+    local max_name = 0
     for _, p in ipairs(plugins) do
       p.rev = packlock.pinned_rev(p.spec.name) or p.rev
+      max_name = math.max(max_name, #p.spec.name)
       if p.active then
         table.insert(loaded, p)
       else
@@ -608,12 +542,11 @@ require("lazyload").on_vim_enter(function()
       end
     end
 
-    table.sort(loaded, function(a, b)
+    local function by_name(a, b)
       return a.spec.name < b.spec.name
-    end)
-    table.sort(not_loaded, function(a, b)
-      return a.spec.name < b.spec.name
-    end)
+    end
+    table.sort(loaded, by_name)
+    table.sort(not_loaded, by_name)
 
     local lines = {}
     local hls = {} -- { line, col_start, col_end, hl_group }
@@ -666,134 +599,85 @@ require("lazyload").on_vim_enter(function()
       add("   q/Esc   Close window", "PackUiHelp")
     end
 
-    -- Max name width for alignment
-    local max_name = 0
-    for _, p in ipairs(plugins) do
-      max_name = math.max(max_name, #p.spec.name)
-    end
-
-    -- Format: '   %s %s%s%s' => 3 spaces, icon, 1 space, name, pad, version
-    -- Byte offsets: icon at 3, name at 3 + #icon_bytes + 1
     local function render_plugin(p, icon, hl_group, note, note_hl)
       local name = p.spec.name
-      local pad = string.rep(" ", max_name - #name + 2)
+      local result = state.results[name] or {}
+      local commits = result.updates or {}
+      local unreleased_count = result.unreleased_count or 0
+      local unreleased_breaking = result.unreleased_breaking or {}
       local tag = type(p.spec.version) == "table" and get_installed_tag(p.path) or nil
       local ver_display = tag or (p.rev and p.rev:sub(1, 7)) or tostring(p.spec.version or "")
-      local latest = state.latest_ref[name]
+      local latest = result.latest_ref
       if latest then
-        -- Normalize v-prefix before comparing to avoid spurious arrows when
-        -- only the prefix differs (e.g. '1.2.3' vs 'v1.2.3').
-        local cur_has_v = ver_display:match("^v") ~= nil
-        local new_has_v = latest:match("^v") ~= nil
-        local latest_display = latest
-        if cur_has_v and not new_has_v then
-          latest_display = "v" .. latest
-        elseif not cur_has_v and new_has_v then
-          latest_display = latest:sub(2)
-        end
+        local latest_display = ver_display:match("^v?") .. latest:gsub("^v", "")
         if latest_display ~= ver_display then
           ver_display = ver_display .. " → " .. latest_display
         end
       end
-      local update_count = state.updates[name] and #state.updates[name] or 0
-      local update_str = update_count > 0 and string.format("  ↑%d", update_count) or ""
-      local unreleased_count = state.unreleased[name] and #state.unreleased[name] or 0
-      local unreleased_count_str = unreleased_count > 0 and string.format("  +%d unreleased", unreleased_count) or ""
-      local unreleased = state.unreleased_breaking[name]
-      local unreleased_str = unreleased
-          and #unreleased > 0
-          and string.format("  ⚠ %d breaking unreleased", #unreleased)
-        or ""
-      local note_str = note and ("  " .. note) or ""
-      local line = string.format(
-        "   %s %s%s%s%s%s%s%s",
-        icon,
-        name,
-        pad,
-        ver_display,
-        update_str,
-        unreleased_count_str,
-        unreleased_str,
-        note_str
-      )
-      local lnum_cur = #lines
+
+      local line = "   "
+      local function append(text, hl)
+        local start = #line
+        line = line .. text
+        if hl and #text > 0 then
+          add_hl(#lines, start, #line, hl)
+        end
+      end
+
+      append(icon, hl_group)
+      append(" ")
+      append(name, hl_group)
+      append(string.rep(" ", max_name - #name + 2))
+      append(ver_display, result.breaking and "PackUiBreaking" or "PackUiVersion")
+      if #commits > 0 then
+        append(string.format("  ↑%d", #commits), result.breaking and "PackUiBreaking" or "PackUiUpdateAvailable")
+      end
+      if unreleased_count > 0 then
+        append(string.format("  +%d unreleased", unreleased_count), "PackUiUpdateAvailable")
+      end
+      if #unreleased_breaking > 0 then
+        append(string.format("  ⚠ %d breaking unreleased", #unreleased_breaking), "PackUiBreaking")
+      end
+      if note then
+        append("  " .. note, note_hl or "PackUiDetail")
+      end
       add(line)
-      if #note_str > 0 then
-        add_hl(lnum_cur, #line - #note_str, #line, note_hl or "PackUiDetail")
-      end
-
-      local icon_bytes = #icon
-      local icon_start = 3
-      local name_start = icon_start + icon_bytes + 1
-
-      add_hl(lnum_cur, icon_start, icon_start + icon_bytes, hl_group)
-      add_hl(lnum_cur, name_start, name_start + #name, hl_group)
-      if #ver_display > 0 then
-        local ver_start = name_start + #name + #pad
-        local ver_hl = state.breaking[name] and "PackUiBreaking" or "PackUiVersion"
-        add_hl(lnum_cur, ver_start, ver_start + #ver_display, ver_hl)
-      end
-      if update_count > 0 then
-        local update_start = name_start + #name + #pad + #ver_display
-        add_hl(
-          lnum_cur,
-          update_start,
-          update_start + #update_str,
-          state.breaking[name] and "PackUiBreaking" or "PackUiUpdateAvailable"
-        )
-      end
-      if #unreleased_count_str > 0 then
-        local unrel_count_start = name_start + #name + #pad + #ver_display + #update_str
-        add_hl(lnum_cur, unrel_count_start, unrel_count_start + #unreleased_count_str, "PackUiUpdateAvailable")
-      end
-      if #unreleased_str > 0 then
-        local unrel_start = name_start + #name + #pad + #ver_display + #update_str + #unreleased_count_str
-        add_hl(lnum_cur, unrel_start, unrel_start + #unreleased_str, "PackUiBreaking")
-      end
-
-      -- 1-based line number for cursor operations
-      line_to_plugin[lnum_cur + 1] = name
-      plugin_lines[name] = lnum_cur + 1
+      line_to_plugin[#lines] = name
+      plugin_lines[name] = #lines
 
       if state.expanded[name] then
-        local details = {
-          string.format("     Path:    %s", p.path),
-          string.format("     Source:  %s", p.spec.src),
-        }
-        if p.rev then
-          table.insert(details, string.format("     Rev:     %s", p.rev))
-        end
-        for _, d in ipairs(details) do
-          add(d, "PackUiDetail")
+        local function detail(text, hl)
+          add(text, hl)
           line_to_plugin[#lines] = name
         end
-        local commits = state.updates[name]
-        if commits and #commits > 0 then
-          local max_commits = state.show_all_commits[name] and #commits or MAX_COMMITS_PREVIEW
-          for i, c in ipairs(commits) do
-            if i > max_commits then
-              add(string.format("     ... and %d more (Enter to expand)", #commits - max_commits), "PackUiDetail")
-              line_to_plugin[#lines] = name
-              break
-            end
-            add("     " .. c, is_breaking_commit(c) and "PackUiBreaking" or nil)
-            line_to_plugin[#lines] = name
+
+        detail(string.format("     Path:    %s", p.path), "PackUiDetail")
+        detail(string.format("     Source:  %s", p.spec.src), "PackUiDetail")
+        if p.rev then
+          detail(string.format("     Rev:     %s", p.rev), "PackUiDetail")
+        end
+        if #commits > 0 then
+          local limit = result.show_all and #commits or math.min(#commits, MAX_COMMITS_PREVIEW)
+          for i = 1, limit do
+            local c = commits[i]
+            detail("     " .. c, is_breaking_commit(c) and "PackUiBreaking" or nil)
+          end
+          if limit < #commits then
+            detail(string.format("     ... and %d more (Enter to expand)", #commits - limit), "PackUiDetail")
           end
           add("")
         end
-        local unrel = state.unreleased_breaking[name]
-        local unreleased_commits = state.unreleased[name]
-        if unreleased_commits and #unreleased_commits > 0 then
-          add(string.format("     +%d unreleased commit(s) on main", #unreleased_commits), "PackUiUpdateAvailable")
-          line_to_plugin[#lines] = name
+        if unreleased_count > 0 then
+          detail(string.format("     +%d unreleased commit(s) on main", unreleased_count), "PackUiUpdateAvailable")
           add("")
         end
-        if unrel and #unrel > 0 then
-          add(string.format("     ⚠ %d breaking change(s) unreleased on main:", #unrel), "PackUiBreaking")
-          line_to_plugin[#lines] = name
-          for _, c in ipairs(unrel) do
-            add("       " .. c, "PackUiBreaking")
-            line_to_plugin[#lines] = name
+        if #unreleased_breaking > 0 then
+          detail(
+            string.format("     ⚠ %d breaking change(s) unreleased on main:", #unreleased_breaking),
+            "PackUiBreaking"
+          )
+          for _, c in ipairs(unreleased_breaking) do
+            detail("       " .. c, "PackUiBreaking")
           end
           add("")
         end
@@ -870,7 +754,7 @@ require("lazyload").on_vim_enter(function()
     state.bufnr = nil
     state.expanded = {}
     state.show_help = false
-    clear_check_state()
+    state.results = {}
     state.checking = false
     state.restoring = false
     -- Invalidate any in-flight check_updates callbacks
@@ -931,11 +815,6 @@ require("lazyload").on_vim_enter(function()
       end
     end
   end
-
-  -- Forward decl: keymap closures reference open() before it's defined.
-  -- Lua closures capture locals by reference, but the local must be declared
-  -- in an enclosing scope at the point the closure is created.
-  local open
 
   -- Buffer-local keymaps; survive re-focus since buffer persists.
   local function setup_keymaps()
@@ -1055,15 +934,16 @@ require("lazyload").on_vim_enter(function()
     vim.keymap.set("n", "<CR>", function()
       local name = plugin_at_cursor()
       if name then
-        local commits = state.updates[name]
-        local has_truncated = commits and #commits > MAX_COMMITS_PREVIEW
+        local result = state.results[name]
         if not state.expanded[name] then
           state.expanded[name] = true
-        elseif has_truncated and not state.show_all_commits[name] then
-          state.show_all_commits[name] = true
+        elseif result and #result.updates > MAX_COMMITS_PREVIEW and not result.show_all then
+          result.show_all = true
         else
           state.expanded[name] = false
-          state.show_all_commits[name] = nil
+          if result then
+            result.show_all = nil
+          end
         end
         render()
         if state.plugin_lines[name] then
@@ -1089,7 +969,7 @@ require("lazyload").on_vim_enter(function()
     end, opts)
   end
 
-  open = function()
+  local function open()
     -- Already open: focus it
     if state.winid and api.nvim_win_is_valid(state.winid) then
       api.nvim_set_current_win(state.winid)
