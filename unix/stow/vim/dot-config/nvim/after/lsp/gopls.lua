@@ -1,7 +1,7 @@
 ---@type vim.lsp.Config
 return {
-  cmd = { "gopls" },
   filetypes = { "go", "gomod", "gowork", "gosum", "gotmpl", "gohtml" },
+  -- A module-cache lookup can inherit a single-file client's nil root.
   root_markers = { "go.work", "go.mod", ".git" },
   settings = {
     gopls = {
@@ -27,7 +27,7 @@ return {
       gofumpt = false, -- handled by conform
       semanticTokens = false, -- treesitter handles highlighting
       staticcheck = true,
-      templateExtensions = {"gotmpl", "gohtml", "tmpl" },
+      templateExtensions = { "gotmpl", "gohtml", "tmpl" },
       vulncheck = "imports",
       -- "all" (vs default "workspace") so go-impl picker can match stdlib/deps
       -- (e.g. typing "reader" surfaces io.Reader).

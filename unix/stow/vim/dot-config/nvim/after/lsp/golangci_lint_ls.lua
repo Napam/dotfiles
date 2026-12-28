@@ -39,9 +39,6 @@ end
 
 ---@type vim.lsp.Config
 return {
-  cmd = { "golangci-lint-langserver" },
-  filetypes = { "go", "gomod" },
-  init_options = {},
   root_markers = {
     ".golangci.yml",
     ".golangci.yaml",

@@ -29,10 +29,6 @@ return {
     "typst",
     "zig",
   },
-  root_dir = function(bufnr, on_dir)
-    local root = vim.fs.root(bufnr, { "codebook.toml", ".codebook.toml" })
-    if root then
-      on_dir(root)
-    end
-  end,
+  root_markers = { "codebook.toml", ".codebook.toml" },
+  workspace_required = true,
 }

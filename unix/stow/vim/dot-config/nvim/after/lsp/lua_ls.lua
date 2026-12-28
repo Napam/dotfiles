@@ -1,7 +1,5 @@
 ---@type vim.lsp.Config
 return {
-  cmd = { "lua-language-server" },
-  filetypes = { "lua" },
   root_markers = {
     ".luarc.json",
     ".luarc.jsonc",
@@ -23,11 +21,9 @@ return {
       completion = { callSnippet = "Replace" },
       doc = { privateName = { "^_" } },
       hint = {
-        enable = true,
         setType = true,
         paramType = true,
         paramName = "Literal",
-        semicolon = "Disable",
         arrayIndex = "Disable",
       },
       format = { enable = false }, -- use stylua via conform

@@ -1,6 +1,5 @@
 ---@type vim.lsp.Config
 return {
-  cmd = { "terraform-ls", "serve" },
   filetypes = { "terraform", "tf", "terraform-vars" },
   root_markers = { ".terraform", "terraform" },
   -- WARN: terraform-ls semantic tokens responses for heredoc blocks with
