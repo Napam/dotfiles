@@ -1,5 +1,4 @@
--- Source-time load (after 0000_mason): puts nvim-treesitter on rtp + exposes
--- Config.ts.ensure_parser before any later plugin/ file is sourced.
+-- WARN: load after 0004_mason and before other plugins call Config.ts.ensure_parser.
 Config.ts = Config.ts or {}
 
 -- Injection-only parsers (never primary; FileType autocmd never installs them).
@@ -61,12 +60,8 @@ local function sign_parser_macos(parser_name)
   end
 end
 
--- lang => install task while an install runs. Dedup: FileType can fire for
--- several buffers before the parser lands, and the injection prewarm runs at
--- VimEnter. Cleared by completion or the 60s stall guard.
+---@type table<string, { bufs: number[], cbs: (fun(ok: boolean))[] }>
 local pending_install = {}
--- lang => { bufs = {number,...}, cbs = {fun(ok),...} } waiting on that install.
-local waiting_install = {}
 
 --- WARN + cb(false) for the sync error paths of ensure_parser. msg nil keeps
 --- the failure silent (disabled-config path).
@@ -83,6 +78,12 @@ end
 
 local function buffer_uses_lang(buf, lang)
   return vim.api.nvim_buf_is_loaded(buf) and vim.treesitter.language.get_lang(vim.bo[buf].filetype) == lang
+end
+
+local function start_parser(buf, lang)
+  if buffer_uses_lang(buf, lang) and pcall(vim.treesitter.start, buf, lang) then
+    require("fold").refresh(buf)
+  end
 end
 
 --- Strict post-install verification. The install Task "succeeds" even on
@@ -165,8 +166,8 @@ function Config.ts.ensure_parser(lang, bufnr, cb)
   -- the cases apart, so discriminate on both pcall status and the return.
   local ok_add, loaded = pcall(vim.treesitter.language.add, lang)
   if ok_add and loaded then
-    if bufnr and buffer_uses_lang(bufnr, lang) and pcall(vim.treesitter.start, bufnr, lang) then
-      require("fold").refresh(bufnr)
+    if bufnr then
+      start_parser(bufnr, lang)
     end
     if cb then
       cb(true)
@@ -178,13 +179,13 @@ function Config.ts.ensure_parser(lang, bufnr, cb)
   end
   -- Missing parser (add returned nil, errmsg): fall through to install.
 
-  if pending_install[lang] then
-    local w = waiting_install[lang]
+  local install = pending_install[lang]
+  if install then
     if bufnr then
-      w.bufs[#w.bufs + 1] = bufnr
+      install.bufs[#install.bufs + 1] = bufnr
     end
     if cb then
-      w.cbs[#w.cbs + 1] = cb
+      install.cbs[#install.cbs + 1] = cb
     end
     return false
   end
@@ -209,71 +210,48 @@ function Config.ts.ensure_parser(lang, bufnr, cb)
     return false
   end
 
-  local wait = { bufs = bufnr and { bufnr } or {}, cbs = cb and { cb } or {} }
-  waiting_install[lang] = wait
+  install = { bufs = bufnr and { bufnr } or {}, cbs = cb and { cb } or {} }
+  pending_install[lang] = install
+
+  local function finish(err, ok)
+    -- WARN: a stalled install still owns its waiters, even after a retry starts.
+    if pending_install[lang] == install then
+      pending_install[lang] = nil
+    end
+    local ready = false
+    if err or not ok then
+      notify(
+        ("ensure_parser(%s): install failed: %s"):format(lang, tostring(err or "install returned failure")),
+        vim.log.levels.WARN
+      )
+    else
+      sign_parser_macos(lang)
+      ready = verify_parser_ready(lang)
+    end
+    if ready then
+      notify(("treesitter: %s parser ready"):format(lang), vim.log.levels.INFO)
+      for _, buf in ipairs(install.bufs) do
+        start_parser(buf, lang)
+      end
+    end
+    for _, callback in ipairs(install.cbs) do
+      pcall(callback, ready)
+    end
+  end
+
   notify(("treesitter: installing %s parser…"):format(lang), vim.log.levels.INFO)
   local ok_task, task = pcall(require("nvim-treesitter").install, { lang })
   if not ok_task then
-    if waiting_install[lang] == wait then
-      waiting_install[lang] = nil
-    end
-    fail_cb(cb, ("ensure_parser(%s): install failed: %s"):format(lang, tostring(task)))
+    finish(task, false)
     return false
   end
-  pending_install[lang] = task
-  -- WARN: no :wait cap anymore (that was the UI-blocking part); guard against
-  -- a hung compile leaving pending_install set forever, which would make
-  -- future FileType events queue silently. Stall clears dedup only; a late
-  -- completion still processes waiters.
   vim.defer_fn(function()
-    if pending_install[lang] == task then
+    if pending_install[lang] == install then
       pending_install[lang] = nil
-      notify(
-        ("ensure_parser(%s): install exceeded 60s; will retry on next FileType"):format(lang),
-        vim.log.levels.WARN
-      )
+      notify(("ensure_parser(%s): install exceeded 60s; will retry on next FileType"):format(lang), vim.log.levels.WARN)
     end
   end, 60000)
-  task:await(function(err, ok)
-    vim.schedule(function()
-      -- WARN: identity-guard both clears: the 60s stall guard may have
-      -- cleared pending_install and a newer install may have taken over
-      -- waiting_install while this task was hung. Never clobber its state.
-      if pending_install[lang] == task then
-        pending_install[lang] = nil
-      end
-      if waiting_install[lang] == wait then
-        waiting_install[lang] = nil
-      end
-      if err or not ok then
-        notify(
-          ("ensure_parser(%s): install failed: %s"):format(lang, tostring(err or "install returned failure")),
-          vim.log.levels.WARN
-        )
-        for _, c in ipairs(wait.cbs) do
-          pcall(c, false)
-        end
-        return
-      end
-      sign_parser_macos(lang)
-      if not verify_parser_ready(lang) then
-        for _, c in ipairs(wait.cbs) do
-          pcall(c, false)
-        end
-        return
-      end
-      -- Replace the "installing" INFO; must stay the last notify on success.
-      notify(("treesitter: %s parser ready"):format(lang), vim.log.levels.INFO)
-      for _, b in ipairs(wait.bufs) do
-        if buffer_uses_lang(b, lang) and pcall(vim.treesitter.start, b, lang) then
-          require("fold").refresh(b)
-        end
-      end
-      for _, c in ipairs(wait.cbs) do
-        pcall(c, true)
-      end
-    end)
-  end)
+  task:await(vim.schedule_wrap(finish))
   return false
 end
 
@@ -293,13 +271,7 @@ if Config.use_nvim_treesitter then
   end
 
   require("nvim-treesitter-textobjects").setup({
-    select = {
-      lookahead = true,
-      include_surrounding_whitespace = false,
-    },
-    move = {
-      set_jumps = true,
-    },
+    select = { lookahead = true },
   })
 
   local select_map = {
@@ -337,50 +309,28 @@ if Config.use_nvim_treesitter then
 
   -- Custom parsers not shipped with nvim-treesitter.
   local custom_parsers = {
-    {
-      lang = "blood",
-      register = { "blood", "blood" },
-      config = {
-        install_info = {
-          url = "https://github.com/anomalyco/tree-sitter-blood",
-          revision = "53868306130cb4039580b2d12bf9d57684f93ab8",
-        },
-      },
+    blood = {
+      url = "https://github.com/anomalyco/tree-sitter-blood",
+      revision = "53868306130cb4039580b2d12bf9d57684f93ab8",
     },
-    {
-      lang = "fga",
-      register = { "fga", "fga" },
-      config = {
-        install_info = {
-          url = "https://github.com/matoous/tree-sitter-fga",
-          branch = "main",
-          generate = false,
-          queries = "queries",
-        },
-      },
+    fga = {
+      url = "https://github.com/matoous/tree-sitter-fga",
+      branch = "main",
+      generate = false,
+      queries = "queries",
     },
-    {
-      lang = "godoc",
-      register = { "godoc", "godoc" },
-      config = {
-        install_info = {
-          url = "https://github.com/fredrikaverpil/tree-sitter-godoc",
-          branch = "main",
-          generate = false,
-          queries = "queries",
-        },
-      },
+    godoc = {
+      url = "https://github.com/fredrikaverpil/tree-sitter-godoc",
+      branch = "main",
+      generate = false,
+      queries = "queries",
     },
   }
 
-  for _, p in ipairs(custom_parsers) do
-    vim.treesitter.language.register(unpack(p.register))
-  end
-
   local function inject_custom_parsers()
     local parsers = require("nvim-treesitter.parsers")
-    for _, p in ipairs(custom_parsers) do
-      parsers[p.lang] = p.config
+    for lang, info in pairs(custom_parsers) do
+      parsers[lang] = { install_info = info }
     end
   end
 
