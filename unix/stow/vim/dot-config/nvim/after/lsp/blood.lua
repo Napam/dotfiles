@@ -1,6 +1,4 @@
 return {
-  cmd = { "blood", "lsp" },
-  filetypes = { "blood" },
-  root_markers = { "workspace.blood", "package.blood", ".git" },
+  -- Skip standalone files outside a Blood workspace, package, or Git repo.
   workspace_required = true,
 }

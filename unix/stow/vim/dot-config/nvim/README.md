@@ -50,8 +50,9 @@ highlighting and folds. With `blood` on `PATH`, the full profile starts
 workspace, package, or Git repository.
 
 `vendor/blood/` contains the Neovim runtime files from Blood v0.0.24. When
-updating them, use the parser revision in the same release's
-`editors/zed/extension.toml`.
+updating them, pin the parser revision from the same release's
+`editors/zed/extension.toml`. If the revision changes, run `:TSUpdate blood`
+and restart Neovim. Opening a file only installs a missing parser.
 
 ## Database client
 
