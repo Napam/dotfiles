@@ -72,14 +72,14 @@ vim.api.nvim_create_autocmd({ "FileType", "BufWinEnter" }, {
 })
 
 local root_cache = {}
+local home = vim.uv.os_homedir() or vim.fn.expand("~")
 
-local default_names = {
+-- A VCS root takes priority over nested package markers.
+local root_markers = {
   ".git",
   ".hg",
   ".svn",
-  -- VCS: checked first, so repo root always wins in monorepos
-  ".root", -- manual escape hatch
-  -- Fallbacks below apply only to files with no VCS root above them:
+  ".root",
   "go.mod",
   "pyproject.toml",
   "package.json",
@@ -89,74 +89,29 @@ local default_names = {
   ".editorconfig",
 }
 
--- Directories at or above $HOME are never valid project roots. Stow symlinks
--- like ~/.editorconfig and ~/.gitconfig match the marker list, so a buffer with
--- no closer marker would otherwise resolve its root to $HOME and every picker
--- (file search, grep) would scan all of home.
-local home = vim.fs.normalize(vim.uv.os_homedir() or vim.fn.expand("~"))
-local is_home_or_above = function(dir)
-  dir = vim.fs.normalize(dir)
-  if dir == home then
-    return true
-  end
-  local prefix = dir == "/" and "/" or dir .. "/"
-  return vim.startswith(home, prefix)
-end
-
-local find_root = function(buf_id, names)
-  buf_id = buf_id or 0
-
-  -- Invalid buffer → bail rather than let nvim_buf_get_name error.
-  if not vim.api.nvim_buf_is_valid(buf_id) then
+local function find_root(buf)
+  if not vim.api.nvim_buf_is_valid(buf) then
     return
   end
 
-  names = names or default_names
-  if type(names) == "string" then
-    names = { names }
-  end
-
-  local cwd = vim.uv.cwd()
-
-  -- Special/URI buffers (oil://, fugitive://, term://, help, etc.) have no
-  -- real filesystem path. Don't walk garbage — use cwd as the search origin.
-  local source_path = ""
-  if vim.bo[buf_id].buftype == "" then
-    source_path = vim.api.nvim_buf_get_name(buf_id)
-  end
-
-  local origin = #source_path > 0 and source_path or cwd
-  if origin == nil then
+  local name = vim.bo[buf].buftype == "" and vim.api.nvim_buf_get_name(buf) or ""
+  local origin = name ~= "" and name or vim.uv.cwd()
+  if not origin then
     return
   end
 
-  -- Resolve symlinks so a symlinked worktree keys/roots to its real location.
-  -- realpath only succeeds for existing paths; fall back to the raw origin.
+  -- Resolve symlinks when possible. New files have no realpath yet.
   origin = vim.uv.fs_realpath(origin) or origin
-
-  -- names is a flat list (order = priority), so concat is a safe cache key.
-  -- If you ever switch to nested priority groups, use vim.inspect(names) here.
-  local key = origin .. "\0" .. table.concat(names, "\0")
-  local cached = root_cache[key]
-  if cached ~= nil then
-    return cached
+  if root_cache[origin] then
+    return root_cache[origin]
   end
 
-  -- Marker-based root. Reject anything that escaped up to $HOME or above, then
-  -- fall back to the origin's own dir: the dir itself for directory buffers
-  -- (e.g. a file explorer or container dir), the parent dir for file buffers.
-  local root = vim.fs.root(origin, names)
-  if type(root) == "string" and is_home_or_above(root) then
-    root = nil
+  local root = vim.fs.root(origin, root_markers)
+  -- WARN: ~/.editorconfig would make pickers scan all of home.
+  if not root or vim.fs.relpath(root, home) then
+    root = vim.fn.isdirectory(origin) == 1 and origin or vim.fs.dirname(origin)
   end
-  if type(root) ~= "string" then
-    if #source_path > 0 then
-      root = vim.fn.isdirectory(origin) == 1 and origin or vim.fs.dirname(origin)
-    else
-      root = cwd
-    end
-  end
-  if type(root) ~= "string" then
+  if not root then
     return
   end
 
@@ -165,28 +120,21 @@ local find_root = function(buf_id, names)
     return
   end
 
-  root_cache[key] = root
+  root_cache[origin] = root
   return root
 end
 
 vim.o.autochdir = false
 
-local set_root = function(data)
-  local root = find_root(data.buf)
-  if root == nil then
-    return
-  end
-  -- WARN: avoid firing DirChanged on every BufEnter within the same project.
-  if root == vim.uv.cwd() then
-    return
-  end
-  vim.fn.chdir(root)
-end
-
-local augroup = vim.api.nvim_create_augroup("AutoRoot", {})
 vim.api.nvim_create_autocmd("BufEnter", {
-  group = augroup,
+  group = vim.api.nvim_create_augroup("AutoRoot", {}),
   nested = true,
-  callback = set_root,
   desc = "Find root and change current directory",
+  callback = function(data)
+    local root = find_root(data.buf)
+    -- WARN: avoid firing DirChanged on every BufEnter within the same project.
+    if root and root ~= vim.uv.cwd() then
+      vim.fn.chdir(root)
+    end
+  end,
 })

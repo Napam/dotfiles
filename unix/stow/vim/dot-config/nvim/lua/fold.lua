@@ -10,18 +10,14 @@ end
 local TS_FOLD = "v:lua.vim.treesitter.foldexpr()"
 local LSP_FOLD = "v:lua.vim.lsp.foldexpr()"
 
-local function set(win, expr)
-  vim.wo[win][0].foldexpr = expr
-  vim.wo[win][0].foldmethod = "expr"
-end
-
-local function has_lsp_folding(buf)
-  for _, client in ipairs(vim.lsp.get_clients({ bufnr = buf })) do
-    if client:supports_method("textDocument/foldingRange", buf) then
-      return true
-    end
+local function foldexpr(buf)
+  if #vim.lsp.get_clients({ bufnr = buf, method = "textDocument/foldingRange" }) > 0 then
+    return LSP_FOLD
   end
-  return false
+  local ok, parser = pcall(vim.treesitter.get_parser, buf)
+  if ok and parser then
+    return TS_FOLD
+  end
 end
 
 --- Pick LSP folds when available, else Tree-sitter folds.
@@ -34,20 +30,15 @@ function M.refresh(buf)
   if #wins == 0 then
     return
   end
-  local lsp = has_lsp_folding(buf)
-  local ok_ts, parser = pcall(vim.treesitter.get_parser, buf)
-  local ts = not lsp and ok_ts and parser ~= nil
+  local expr = foldexpr(buf)
   for _, win in ipairs(wins) do
-    if lsp then
-      set(win, LSP_FOLD)
-    elseif ts then
-      set(win, TS_FOLD)
-    elseif vim.wo[win][0].foldmethod == "expr" then
-      local expr = vim.wo[win][0].foldexpr
-      if expr == TS_FOLD or expr == LSP_FOLD then
-        vim.wo[win][0].foldexpr = ""
-        vim.wo[win][0].foldmethod = "manual"
-      end
+    local opts = vim.wo[win][0]
+    if expr then
+      opts.foldexpr = expr
+      opts.foldmethod = "expr"
+    elseif opts.foldmethod == "expr" and (opts.foldexpr == TS_FOLD or opts.foldexpr == LSP_FOLD) then
+      opts.foldexpr = ""
+      opts.foldmethod = "manual"
     end
   end
 end
