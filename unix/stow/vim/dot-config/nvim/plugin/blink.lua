@@ -8,12 +8,12 @@ require("lazyload").on_vim_enter(function()
     { src = "https://github.com/rafamadriz/friendly-snippets" },
   })
 
-  local default_sources = { "lsp", "path", "snippets", "buffer", "markdown" }
+  local default_sources = { "lazydev", "lsp", "path", "snippets", "buffer", "markdown" }
   local providers = {
-    snippets = {
-      opts = {
-        friendly_snippets = true,
-      },
+    lazydev = {
+      name = "LazyDev",
+      module = "lazydev.integrations.blink",
+      score_offset = 100,
     },
     markdown = {
       name = "RenderMarkdown",
@@ -29,37 +29,19 @@ require("lazyload").on_vim_enter(function()
     }
   end
 
-  -- Pull extras published by other plugin/*.lua files at sourcing time (e.g. lazydev).
-  if Config.blink and Config.blink.extra_providers then
-    for name, spec in pairs(Config.blink.extra_providers) do
-      providers[name] = spec
-    end
-  end
-  if Config.blink and Config.blink.extra_default_sources then
-    for _, src in ipairs(Config.blink.extra_default_sources) do
-      if not vim.tbl_contains(default_sources, src) then
-        table.insert(default_sources, 1, src)
-      end
-    end
-  end
-
   require("blink.cmp").setup({
     keymap = {
       ["<C-e>"] = { "hide", "fallback" },
       ["<CR>"] = { "accept", "fallback" },
       ["<Tab>"] = { "snippet_forward", "select_next", "fallback" },
       ["<S-Tab>"] = { "snippet_backward", "select_prev", "fallback" },
-      ["<Up>"] = { "select_prev", "fallback" },
-      ["<Down>"] = { "select_next", "fallback" },
       ["<C-u>"] = { "scroll_documentation_up", "fallback" },
       ["<C-d>"] = { "scroll_documentation_down", "fallback" },
       ["<C-space>"] = { "show" },
     },
     cmdline = {
-      enabled = true,
       completion = {
         menu = { auto_show = true },
-        ghost_text = { enabled = true },
         list = {
           selection = {
             preselect = false,
@@ -77,10 +59,6 @@ require("lazyload").on_vim_enter(function()
       },
     },
     completion = {
-      trigger = {
-        prefetch_on_insert = false,
-        show_on_keyword = true,
-      },
       list = {
         selection = {
           preselect = false,

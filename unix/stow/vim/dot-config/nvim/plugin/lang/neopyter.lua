@@ -20,11 +20,5 @@ require("lazyload").on_vim_enter(function()
     { src = "https://github.com/SUSTech-data/neopyter" },
   })
 
-  require("neopyter").setup({
-    mode = "direct",
-    remote_address = "127.0.0.1:9001",
-    file_pattern = { "*.ju.*" },
-    ---@diagnostic disable-next-line: unused-local
-    on_attach = function(_bufnr) end,
-  })
+  require("neopyter").setup({})
 end)

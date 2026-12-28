@@ -133,19 +133,7 @@ Snacks.setup({
           ".venv",
           "__pycache__",
         },
-        args = {
-          -- Required by Snacks to parse results
-          "--color=never",
-          "--no-heading",
-          "--with-filename",
-          "--line-number",
-          "--column",
-          -- Smart case: case-insensitive unless you type a capital letter
-          "--smart-case",
-          -- Prevent Neovim from freezing on minified files (stops at 8196 chars)
-          "--max-columns=8196",
-          "--max-columns-preview",
-        },
+        args = { "--max-columns=8196" },
       },
     },
     win = {
@@ -158,11 +146,6 @@ Snacks.setup({
   },
 
   lazygit = {
-    configure = true,
-    -- Override nvim-remote preset (uses --remote-tab) to open in a buffer in the
-    -- underlying editor window instead. Use --remote-expr so the edit is handled
-    -- by a Lua function regardless of mode, rather than --remote-silent which
-    -- :edits in the server's current window (the lazygit float itself).
     config = {
       os = {
         editPreset = "",
@@ -171,20 +154,7 @@ Snacks.setup({
         suspendOnEdit = false,
       },
     },
-    theme = {
-      [241] = { fg = "Special" },
-      activeBorderColor = { fg = "MatchParen", bold = true },
-      cherryPickedCommitBgColor = { fg = "Identifier" },
-      cherryPickedCommitFgColor = { fg = "Function" },
-      defaultFgColor = { fg = "Normal" },
-      inactiveBorderColor = { fg = "FloatBorder" },
-      optionsTextColor = { fg = "Function" },
-      searchingActiveBorderColor = { fg = "MatchParen", bold = true },
-      selectedLineBgColor = { bg = "Visual" }, -- set to `default` to have no background colour
-      unstagedChangesColor = { fg = "DiagnosticError" },
-    },
     win = {
-      style = "lazygit",
       -- 0 = full editor size in snacks.win; drops the float style's 0.9 margins and backdrop.
       width = 0,
       height = 0,
