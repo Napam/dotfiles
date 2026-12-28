@@ -1,14 +1,11 @@
 -- WARN: build hook runs upstream app/install.sh to fetch a pre-built binary.
 -- Without it, plugin falls back to `node app/index.js` which needs `tslib` that
 -- install.sh does not provide.
-if Config.only_essential_plugins() then return end
+if Config.only_essential_plugins() then
+  return
+end
 
-local pack_build = require("pack_build")
-
-local PACK_NAME = "markdown-preview.nvim"
-local BIN_GLOB = "bin/markdown-preview-*"
-
-local ensure = pack_build.setup(PACK_NAME, "app", { check_binary = BIN_GLOB })
+local ensure = require("pack_build").setup("markdown-preview.nvim", "app", "bin/markdown-preview-*")
 
 -- WARN: set g:mkdp_filetypes BEFORE vim.pack.add. mkdp.vim guards with
 -- `if !exists(...)` so a later assignment is ignored.
