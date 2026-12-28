@@ -18,6 +18,7 @@ Write like a person, not a model.
 - Delete dead code. Remove functions, types, exports, and files your change obsoletes. Never keep unused code for hypothetical compatibility.
 - Keep directories cohesive by responsibility. Avoid catch-all `utils/` or `helpers/` folders, and split crowded directories when boundaries are clear.
 - Default to action. Make clean refactor and layout calls directly. Only pause on genuine product or architectural tradeoffs, or breaking external contracts.
+- I hate nested ternaries
 
 # Commits
 
