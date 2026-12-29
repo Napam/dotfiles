@@ -89,7 +89,11 @@ Init.lua shim (see `lua/packlock.lua`):
 
 Lock writes go through a temp file + rename, so a crash mid-write keeps the old lock.
 
+Updating `nvim-treesitter` also rebuilds installed parsers in the background.
+Wait for the "parsers updated" message, then restart Neovim.
+
 WARN: `R` (restore) runs raw `git checkout` and skips plugin build hooks.
+If it moves `nvim-treesitter`, run `:TSUpdate` and restart Neovim.
 `vim.pack` keeps the pre-restore revs in memory, so the shim pins the restored
 revs until `vim.pack` changes that plugin or Neovim restarts.
 

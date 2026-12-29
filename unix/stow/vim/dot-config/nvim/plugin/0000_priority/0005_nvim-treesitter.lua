@@ -255,7 +255,40 @@ function Config.ts.ensure_parser(lang, bufnr, cb)
   return false
 end
 
+--- Rebuild installed parsers whose pinned revision changed.
+local function update_parsers()
+  if vim.fn.executable("tree-sitter") ~= 1 then
+    notify("treesitter: `tree-sitter` CLI not on PATH; run :TSUpdate once installed", vim.log.levels.WARN)
+    return
+  end
+  notify("treesitter: updating parsers…", vim.log.levels.INFO)
+  require("nvim-treesitter").update():await(vim.schedule_wrap(function(err, ok)
+    if err or not ok then
+      notify(
+        ("treesitter: parser update failed, run :TSUpdate (see :TSLog): %s"):format(tostring(err or "")),
+        vim.log.levels.WARN
+      )
+      return
+    end
+    for _, lang in ipairs(require("nvim-treesitter").get_installed("parsers")) do
+      sign_parser_macos(lang)
+    end
+    notify("treesitter: parsers updated; restart Neovim to load them", vim.log.levels.INFO)
+  end))
+end
+
 if Config.use_nvim_treesitter then
+  -- WARN: queries ship with the plugin and only match its pinned parser revisions.
+  -- A plugin update without a parser update breaks highlighting ("Invalid node type").
+  vim.api.nvim_create_autocmd("PackChanged", {
+    group = vim.api.nvim_create_augroup("treesitter-update", { clear = true }),
+    callback = function(event)
+      if event.data.spec.name == "nvim-treesitter" and event.data.kind == "update" then
+        update_parsers()
+      end
+    end,
+  })
+
   vim.pack.add({
     { src = "https://github.com/nvim-treesitter/nvim-treesitter", version = "main" },
     { src = "https://github.com/nvim-treesitter/nvim-treesitter-textobjects", version = "main" },
