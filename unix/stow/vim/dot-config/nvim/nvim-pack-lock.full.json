@@ -1,7 +1,7 @@
 {
   "plugins": {
     "SchemaStore.nvim": {
-      "rev": "a3f6efeeab25a8123f7fb1f09af0caefdfefa8f9",
+      "rev": "9653e27aa10ea31111e265f17702a9ccc8db7a0e",
       "src": "https://github.com/b0o/SchemaStore.nvim"
     },
     "async.nvim": {
@@ -134,7 +134,7 @@
       "src": "https://github.com/kylechui/nvim-surround"
     },
     "nvim-treesitter": {
-      "rev": "33948e31a38c921755a24f0b9edfdce29d257482",
+      "rev": "cd617932b93b88306d0e54dfd74b1b79e94ab17a",
       "src": "https://github.com/nvim-treesitter/nvim-treesitter",
       "version": "'main'"
     },
@@ -156,7 +156,7 @@
       "src": "https://github.com/jbyuki/one-small-step-for-vimkind"
     },
     "opencode.nvim": {
-      "rev": "68aede422dfe223db5f5f17cb5770afd325d6da1",
+      "rev": "27c77a34599bff884b4e7f28bd1239bd90fdae23",
       "src": "https://github.com/nickjvandyke/opencode.nvim"
     },
     "persistence.nvim": {
